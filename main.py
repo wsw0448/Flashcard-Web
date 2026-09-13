@@ -5,9 +5,9 @@ from fastapi import HTTPException
 app = FastAPI()
 
 fake_users = {
-    1: {"id": 1, "email": "alice@example.com",   "display_name": "Alice"},
-    2: {"id": 2, "email": "bob@example.com",     "display_name": "Bob"},
-    3: {"id": 3, "email": "carol@example.com",   "display_name": "Carol"},
+    	1: {"id": 1, "email": "alice@example.com",   "display_name": "Alice"},
+    	2: {"id": 2, "email": "bob@example.com",     "display_name": "Bob"},
+    	3: {"id": 3, "email": "carol@example.com",   "display_name": "Carol"},
 	4: {"id": 4, "email": "jim@example.com",   "display_name": "Jim"},
 }
  
