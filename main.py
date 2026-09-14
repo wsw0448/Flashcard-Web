@@ -1,8 +1,11 @@
-from fastapi import FastAPI
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
 
 
 app = FastAPI()
+
+templates = Jinja2Templates(directory="templates")
 
 fake_users = {
     	1: {"id": 1, "email": "alice@example.com",   "display_name": "Alice"},
@@ -24,6 +27,15 @@ fake_cards = {
    10: {"id":10, "front": "What is a Promise?",           "back": "An object representing the eventual completion or failure of an async operation."},
    11: {"id":11, "front": "What does async/await do?",    "back": "Allows you to write asynchronous code that reads like synchronous code."},
 }
+
+
+@app.get("/")
+def read_root(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={"title": "Flashcard App"}
+    )
 
 
 # USERS ROUTES
@@ -69,3 +81,5 @@ def get_card(card_id: int):
     if card_id not in fake_cards:
         raise HTTPException(status_code=404, detail="Card not found")
     return fake_cards[card_id]
+
+
