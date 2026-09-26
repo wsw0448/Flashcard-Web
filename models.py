@@ -1,3 +1,4 @@
+from pydantic import BaseModel, EmailStr, Field as PydanticField
 from typing import Optional
 from sqlmodel import SQLModel, Field, Relationship
 
@@ -44,3 +45,9 @@ class Card(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     front: str
     back: str
+
+class UserForm(BaseModel):
+    """Validates user input from the HTML form. Not a database table."""
+
+    username: str = PydanticField(min_length=3, max_length=32)
+    email: EmailStr

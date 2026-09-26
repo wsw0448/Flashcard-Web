@@ -1,6 +1,37 @@
-<html>
-<body>
-    <nav><a href="/">Home</a></nav>
-    {% block content %}{% endblock %}
-</body>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}Flashcards{% endblock %}</title>
+    <link rel="stylesheet" href="/static/site.css" />
+  </head>
+
+  <body>
+    <header>
+      <h1><a href="/">Flashcards</a></h1>
+
+      <nav aria-label="Main">
+        <ul>
+          <li>
+            <a href="/">Home</a>
+          </li>
+          <li>
+            <a href="/users">Users</a>
+          </li>
+          <li>
+            <a href="/decks">Decks</a>
+          </li>
+        </ul>
+      </nav>
+    </header>
+
+    <main>
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer>
+      <p>COS 243 - Multi-Tier Web Applications</p>
+    </footer>
+  </body>
 </html>

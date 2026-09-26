@@ -12,11 +12,9 @@ from web.routes import router as web_router
 async def lifespan(app: FastAPI):
     create_db_and_tables()
     yield
-    # anything after yield runs on shutdown
 
 
 app = FastAPI(lifespan=lifespan)
-
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
 

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section>
+    <h2>{{ heading }}</h2>
+
+    <form method="post" action="{{ action }}">
+      <p>
+        <label for="username">Username</label>
+        <input
+          type="text"
+          id="username"
+          name="username"
+          value="{{ values.username | default('', true) }}"
+          required
+        />
+      </p>
+
+      <p>
+        <label for="email">Email</label>
+        <input
+          type="text"
+          id="email"
+          name="email"
+          value="{{ values.email | default('', true) }}"
+          required
+        />
+      </p>
+
+      <p>
+        <button type="submit">Save</button>
+        <a href="/users">Cancel</a>
+      </p>
+    </form>
+  </section>
+{% endblock %}
