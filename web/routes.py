@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Form, Request, status
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
@@ -71,9 +71,9 @@ def create_user_page(
         "email": email.strip(),
     }
 
-    # 1. Validate form data with Pydantic
     try:
         form = UserForm(**values)
+
     except ValidationError as exc:
         return templates.TemplateResponse(
             request=request,
@@ -88,7 +88,6 @@ def create_user_page(
             status_code=400,
         )
 
-    # 2. Check whether the email is already registered
     taken = session.exec(
         select(User).where(User.email == form.email)
     ).first()
@@ -109,13 +108,123 @@ def create_user_page(
             status_code=400,
         )
 
-    # 3. Save the valid user
     session.add(
         User(
             username=form.username,
             email=form.email,
         )
     )
+    session.commit()
+
+    return RedirectResponse(
+        url="/users",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+
+# Edit User
+
+@router.get("/users/{user_id}/edit")
+def edit_user_form(
+    user_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    user = session.get(User, user_id)
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found",
+        )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="users/form.html",
+        context={
+            "heading": f"Edit {user.username}",
+            "action": f"/users/{user.id}/edit",
+            "values": {
+                "username": user.username,
+                "email": user.email,
+            },
+            "errors": {},
+            "active": "users",
+        },
+    )
+
+
+@router.post("/users/{user_id}/edit")
+def update_user_page(
+    user_id: int,
+    request: Request,
+    username: str = Form(""),
+    email: str = Form(""),
+    session: Session = Depends(get_session),
+):
+    user = session.get(User, user_id)
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found",
+        )
+
+    values = {
+        "username": username.strip(),
+        "email": email.strip(),
+    }
+
+    ctx = {
+        "heading": f"Edit {user.username}",
+        "action": f"/users/{user_id}/edit",
+        "values": values,
+        "active": "users",
+    }
+
+    try:
+        form = UserForm(**values)
+
+    except ValidationError as exc:
+        return templates.TemplateResponse(
+            request=request,
+            name="users/form.html",
+            context={
+                **ctx,
+                "errors": collect_errors(exc),
+            },
+            status_code=400,
+        )
+
+    user.username = form.username
+    user.email = form.email
+
+    session.add(user)
+    session.commit()
+
+    return RedirectResponse(
+        url="/users",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+# Delete User
+
+@router.post("/users/{user_id}/delete")
+def delete_user_page(
+    user_id: int,
+    session: Session = Depends(get_session),
+):
+    user = session.get(User, user_id)
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found",
+        )
+
+    session.delete(user)
     session.commit()
 
     return RedirectResponse(

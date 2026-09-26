@@ -27,6 +27,14 @@
               <td>{{ user.email }}</td>
               <td>
                 <a href="/users/{{ user.id }}/edit">Edit</a>
+
+                <form
+                  method="post"
+                  action="/users/{{ user.id }}/delete"
+                  style="display:inline"
+                >
+                  <button type="submit">Delete</button>
+                </form>
               </td>
             </tr>
           {% endfor %}
