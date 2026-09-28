@@ -1,6 +1,7 @@
 from pydantic import BaseModel, EmailStr, Field as PydanticField
 from typing import Optional
 from sqlmodel import SQLModel, Field, Relationship
+from pydantic import field_validator
 
 
 class User(SQLModel, table=True):
@@ -13,12 +14,12 @@ class DeckTagLink(SQLModel, table=True):
     deck_id: Optional[int] = Field(
         default=None,
         foreign_key="deck.id",
-        primary_key=True
+        primary_key=True,
     )
     tag_id: Optional[int] = Field(
         default=None,
         foreign_key="tag.id",
-        primary_key=True
+        primary_key=True,
     )
 
 
@@ -26,18 +27,38 @@ class Deck(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     title: str
     user_id: int = Field(foreign_key="user.id")
+
     tags: list["Tag"] = Relationship(
         back_populates="decks",
-        link_model=DeckTagLink
+        link_model=DeckTagLink,
     )
+
+
+class DeckForm(SQLModel):
+    title: str
+    user_id: int
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value: str) -> str:
+        value = value.strip()
+
+        if not value:
+            raise ValueError("Title is required")
+
+        if len(value) > 100:
+            raise ValueError("Title must be 100 characters or fewer")
+
+        return value
 
 
 class Tag(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str
+
     decks: list["Deck"] = Relationship(
         back_populates="tags",
-        link_model=DeckTagLink
+        link_model=DeckTagLink,
     )
 
 
@@ -45,9 +66,18 @@ class Card(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     front: str
     back: str
+    deck_id: int = Field(foreign_key="deck.id")
+
 
 class UserForm(BaseModel):
     """Validates user input from the HTML form. Not a database table."""
 
     username: str = PydanticField(min_length=3, max_length=32)
     email: EmailStr
+
+
+class CardForm(BaseModel):
+   """Validates card input from the HTML form. Not a database table.""" 
+   front: str = PydanticField(min_length=1)
+   back: str = PydanticField(min_length=1)
+

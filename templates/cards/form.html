@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section>
+    <h2>{{ heading }}</h2>
+
+    <form method="post" action="{{ action }}">
+      <div>
+        <label for="front">Front</label>
+        <br>
+        <textarea
+          id="front"
+          name="front"
+          required
+          rows="5"
+          cols="60"
+        >{{ values.front | default('', true) }}</textarea>
+
+        {% if errors.front %}
+          <p>{{ errors.front }}</p>
+        {% endif %}
+      </div>
+
+      <br>
+
+      <div>
+        <label for="back">Back</label>
+        <br>
+        <textarea
+          id="back"
+          name="back"
+          required
+          rows="5"
+          cols="60"
+        >{{ values.back | default('', true) }}</textarea>
+
+        {% if errors.back %}
+          <p>{{ errors.back }}</p>
+        {% endif %}
+      </div>
+
+      <br>
+
+      <button type="submit">Save</button>
+      <a href="javascript:history.back()">Cancel</a>
+    </form>
+  </section>
+{% endblock %}

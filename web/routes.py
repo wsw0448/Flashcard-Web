@@ -5,7 +5,7 @@ from pydantic import ValidationError
 from sqlmodel import Session, select
 
 from database import get_session
-from models import User, UserForm
+from models import User, UserForm, Deck, Tag, Card, CardForm
 
 
 router = APIRouter()
@@ -57,6 +57,42 @@ def new_user_form(request: Request):
 def collect_errors(exc: ValidationError) -> dict:
     """Turn a Pydantic ValidationError into {field_name: message}."""
     return {err["loc"][0]: err["msg"] for err in exc.errors()}
+
+
+# Tags
+
+def parse_tags(raw: str) -> list[str]:
+    """'python, web , python' -> ['python', 'web']"""
+    names = []
+    seen = set()
+
+    for chunk in raw.split(","):
+        name = chunk.strip()
+
+        if not name or name.lower() in seen:
+            continue
+
+        seen.add(name.lower())
+        names.append(name)
+
+    return names
+
+
+def resolve_tags(names: list[str], session: Session) -> list[Tag]:
+    """Look each name up, creating the Tag only when it's new."""
+    tags = []
+
+    for name in names:
+        tag = session.exec(
+            select(Tag).where(Tag.name == name)
+        ).first()
+
+        if not tag:
+            tag = Tag(name=name)
+
+        tags.append(tag)
+
+    return tags
 
 
 @router.post("/users")
@@ -120,7 +156,6 @@ def create_user_page(
         url="/users",
         status_code=status.HTTP_303_SEE_OTHER,
     )
-
 
 
 # Edit User
@@ -229,5 +264,238 @@ def delete_user_page(
 
     return RedirectResponse(
         url="/users",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+# Deck Detail
+
+@router.get("/decks/{deck_id}")
+def deck_detail_page(
+    deck_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    deck = session.get(Deck, deck_id)
+
+    if not deck:
+        raise HTTPException(
+            status_code=404,
+            detail="Deck not found",
+        )
+
+    owner = session.get(User, deck.user_id)
+
+    cards = session.exec(
+        select(Card).where(Card.deck_id == deck_id)
+    ).all()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="decks/detail.html",
+        context={
+            "deck": {
+                "id": deck.id,
+                "title": deck.title,
+                "username": owner.username if owner else "(unknown)",
+                "tags": ", ".join(tag.name for tag in deck.tags),
+            },
+            "cards": [
+                {
+                    "id": card.id,
+                    "front": card.front,
+                    "back": card.back,
+                }
+                for card in cards
+            ],
+            "active": "decks",
+        },
+    )
+
+
+# Card CRUD
+
+@router.get("/decks/{deck_id}/cards/new")
+def new_card_form(
+    deck_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    deck = session.get(Deck, deck_id)
+
+    if not deck:
+        raise HTTPException(
+            status_code=404,
+            detail="Deck not found",
+        )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="cards/form.html",
+        context={
+            "heading": f"New card for {deck.title}",
+            "action": f"/decks/{deck_id}/cards",
+            "values": {},
+            "errors": {},
+            "active": "decks",
+        },
+    )
+
+
+@router.post("/decks/{deck_id}/cards")
+def create_card_page(
+    deck_id: int,
+    request: Request,
+    front: str = Form(""),
+    back: str = Form(""),
+    session: Session = Depends(get_session),
+):
+    deck = session.get(Deck, deck_id)
+
+    if not deck:
+        raise HTTPException(
+            status_code=404,
+            detail="Deck not found",
+        )
+
+    values = {
+        "front": front,
+        "back": back,
+    }
+
+    try:
+        form = CardForm(**values)
+
+    except ValidationError as exc:
+        return templates.TemplateResponse(
+            request=request,
+            name="cards/form.html",
+            context={
+                "heading": f"New card for {deck.title}",
+                "action": f"/decks/{deck_id}/cards",
+                "values": values,
+                "errors": collect_errors(exc),
+                "active": "decks",
+            },
+            status_code=400,
+        )
+
+    card = Card(
+        front=form.front,
+        back=form.back,
+        deck_id=deck_id,
+    )
+
+    session.add(card)
+    session.commit()
+
+    return RedirectResponse(
+        url=f"/decks/{deck_id}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.get("/cards/{card_id}/edit")
+def edit_card_form(
+    card_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    card = session.get(Card, card_id)
+
+    if not card:
+        raise HTTPException(
+            status_code=404,
+            detail="Card not found",
+        )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="cards/form.html",
+        context={
+            "heading": "Edit card",
+            "action": f"/cards/{card_id}/edit",
+            "values": {
+                "front": card.front,
+                "back": card.back,
+            },
+            "errors": {},
+            "active": "decks",
+        },
+    )
+
+
+@router.post("/cards/{card_id}/edit")
+def update_card_page(
+    card_id: int,
+    request: Request,
+    front: str = Form(""),
+    back: str = Form(""),
+    session: Session = Depends(get_session),
+):
+    card = session.get(Card, card_id)
+
+    if not card:
+        raise HTTPException(
+            status_code=404,
+            detail="Card not found",
+        )
+
+    deck_id = card.deck_id
+
+    values = {
+        "front": front,
+        "back": back,
+    }
+
+    try:
+        form = CardForm(**values)
+
+    except ValidationError as exc:
+        return templates.TemplateResponse(
+            request=request,
+            name="cards/form.html",
+            context={
+                "heading": "Edit card",
+                "action": f"/cards/{card_id}/edit",
+                "values": values,
+                "errors": collect_errors(exc),
+                "active": "decks",
+            },
+            status_code=400,
+        )
+
+    card.front = form.front
+    card.back = form.back
+
+    session.add(card)
+    session.commit()
+
+    return RedirectResponse(
+        url=f"/decks/{deck_id}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post("/cards/{card_id}/delete")
+def delete_card_page(
+    card_id: int,
+    session: Session = Depends(get_session),
+):
+    card = session.get(Card, card_id)
+
+    if not card:
+        raise HTTPException(
+            status_code=404,
+            detail="Card not found",
+        )
+
+    deck_id = card.deck_id
+
+    session.delete(card)
+    session.commit()
+
+    return RedirectResponse(
+        url=f"/decks/{deck_id}",
         status_code=status.HTTP_303_SEE_OTHER,
     )
