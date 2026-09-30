@@ -2,12 +2,19 @@ from pydantic import BaseModel, EmailStr, Field as PydanticField
 from typing import Optional
 from sqlmodel import SQLModel, Field, Relationship
 from pydantic import field_validator
-
+	
+SQLModel.metadata.naming_convention = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
 
 class User(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     username: str
-    email: str
+    email: str = Field(unique=True)
 
 
 class DeckTagLink(SQLModel, table=True):
@@ -26,11 +33,10 @@ class DeckTagLink(SQLModel, table=True):
 class Deck(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     title: str
-    user_id: int = Field(foreign_key="user.id")
 
+    user_id: int = Field(foreign_key="user.id")
     tags: list["Tag"] = Relationship(
-        back_populates="decks",
-        link_model=DeckTagLink,
+        back_populates="decks", link_model=DeckTagLink
     )
 
 
