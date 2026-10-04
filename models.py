@@ -1,8 +1,12 @@
+import sqlalchemy as sa
+
+from datetime import datetime
 from pydantic import BaseModel, EmailStr, Field as PydanticField
 from typing import Optional
 from sqlmodel import SQLModel, Field, Relationship
 from pydantic import field_validator
-	
+
+
 SQLModel.metadata.naming_convention = {
     "ix": "ix_%(column_0_label)s",
     "uq": "uq_%(table_name)s_%(column_0_name)s",
@@ -15,6 +19,21 @@ class User(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     username: str
     email: str = Field(unique=True)
+
+    created_at: Optional[datetime] = Field(
+        default=None,
+        nullable=False,
+        sa_column_kwargs={"server_default": sa.func.now()},
+    )
+
+    updated_at: Optional[datetime] = Field(
+        default=None,
+        nullable=False,
+        sa_column_kwargs={
+            "server_default": sa.func.now(),
+            "onupdate": sa.func.now(),
+        },
+    )
 
 
 class DeckTagLink(SQLModel, table=True):
@@ -34,9 +53,29 @@ class Deck(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     title: str
 
+    is_public: bool = Field(
+        default=False,
+        sa_column_kwargs={"server_default": "0"}
+    )
+
     user_id: int = Field(foreign_key="user.id")
     tags: list["Tag"] = Relationship(
         back_populates="decks", link_model=DeckTagLink
+    )
+
+    created_at: Optional[datetime] = Field(
+        default=None,
+        nullable=False,
+        sa_column_kwargs={"server_default": sa.func.now()},
+    )
+
+    updated_at: Optional[datetime] = Field(
+        default=None,
+        nullable=False,
+        sa_column_kwargs={
+            "server_default": sa.func.now(),
+            "onupdate": sa.func.now(),
+        },
     )
 
 
@@ -73,6 +112,21 @@ class Card(SQLModel, table=True):
     front: str
     back: str
     deck_id: int = Field(foreign_key="deck.id")
+
+    created_at: Optional[datetime] = Field(
+        default=None,
+        nullable=False,
+        sa_column_kwargs={"server_default": sa.func.now()},
+    )
+
+    updated_at: Optional[datetime] = Field(
+        default=None,
+        nullable=False,
+        sa_column_kwargs={
+            "server_default": sa.func.now(),
+            "onupdate": sa.func.now(),
+        },
+    )
 
 
 class UserForm(BaseModel):
