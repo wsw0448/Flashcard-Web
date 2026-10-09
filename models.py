@@ -129,6 +129,13 @@ class Card(SQLModel, table=True):
     )
 
 
+class UserSession(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    token: str = Field(unique=True, index=True)
+    user_id: int = Field(foreign_key="user.id", ondelete="CASCADE")
+    expires_at: datetime
+
+
 class UserForm(BaseModel):
     """Validates user input from the HTML form. Not a database table."""
 
@@ -136,8 +143,13 @@ class UserForm(BaseModel):
     email: EmailStr
 
 
+class RegisterForm(UserForm):
+    password: str = PydanticField(min_length=8, max_length=128)
+
+
 class CardForm(BaseModel):
    """Validates card input from the HTML form. Not a database table.""" 
    front: str = PydanticField(min_length=1)
    back: str = PydanticField(min_length=1)
+
 
