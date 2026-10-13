@@ -6,9 +6,9 @@ from sqlmodel import Session, select
 
 from database import get_session
 from models import User, UserForm, Deck, Tag, Card, CardForm
+from auth import COOKIE_SECURE, SESSION_COOKIE, SESSION_LENGTH, hash_password, verify_password, get_current_user, require_user, get_owned_deck
 
-
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 templates = Jinja2Templates(directory="templates")
 
@@ -499,3 +499,12 @@ def delete_card_page(
         url=f"/decks/{deck_id}",
         status_code=status.HTTP_303_SEE_OTHER,
     )
+
+@router.post("/decks")
+def create_deck_page(
+    request: Request,
+    title: str = Form(""),
+    tags: str = Form(""),
+    user: User = Depends(require_user),          # NEW
+    session: Session = Depends(get_session),
+):
