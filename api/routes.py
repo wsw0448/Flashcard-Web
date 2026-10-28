@@ -1,19 +1,34 @@
-from fastapi import APIRouter, Depends, HTTPException
-from sqlmodel import Session, select
+from typing import Optional
 
-from models import User, Deck, Card, Tag
+from fastapi import APIRouter, Depends, HTTPException
+from sqlmodel import Session, select, or_
+
+from models import (
+    User, Deck, Card,
+    UserPublic, DeckCreate, DeckUpdate, DeckRead,
+)
+
 from database import get_session
 
-router = APIRouter()
+from auth import (
+    require_user,
+    get_api_user,
+    require_api_user,
+    get_visible_deck,
+    get_owned_deck,
+    verify_api_csrf,
+)
 
 
+router = APIRouter(dependencies=[Depends(verify_api_csrf)])
 
-@router.get("/users")
+
+@router.get("/users", response_model=list[UserPublic])
 def get_users(session: Session = Depends(get_session)):
     return session.exec(select(User)).all()
 
 
-@router.get("/users/{user_id}")
+@router.get("/users/{user_id}", response_model=UserPublic)
 def get_user(user_id: int, session: Session = Depends(get_session)):
     user = session.get(User, user_id)
 
@@ -21,28 +36,6 @@ def get_user(user_id: int, session: Session = Depends(get_session)):
         raise HTTPException(status_code=404, detail="User not found")
 
     return user
-
-
-@router.post("/users", status_code=201)
-def create_user(user: User, session: Session = Depends(get_session)):
-    session.add(user)
-    session.commit()
-    session.refresh(user)
-
-    return user
-
-
-@router.delete("/users/{user_id}")
-def delete_user(user_id: int, session: Session = Depends(get_session)):
-    user = session.get(User, user_id)
-
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    session.delete(user)
-    session.commit()
-
-    return {"deleted": user}
 
 
 # Cards
@@ -81,3 +74,75 @@ def delete_card(card_id: int, session: Session = Depends(get_session)):
     session.commit()
 
     return {"deleted": card}
+
+
+
+# DECK ROUTES
+
+@router.get("/decks", response_model=list[DeckRead])
+def list_decks(
+    user: Optional[User] = Depends(get_api_user),
+    session: Session = Depends(get_session),
+):
+    if user is None:
+        query = select(Deck).where(Deck.is_public == True)
+    else:
+        query = select(Deck).where(
+            or_(Deck.is_public == True, Deck.user_id == user.id)
+        )
+    return session.exec(query).all()
+
+
+@router.get("/decks/{deck_id}", response_model=DeckRead)
+def read_deck(
+    deck_id: int,
+    user: Optional[User] = Depends(get_api_user),
+    session: Session = Depends(get_session),
+):
+    return get_visible_deck(deck_id, user, session)
+
+
+@router.post("/decks", response_model=DeckRead, status_code=201)
+def create_deck(
+    deck_in: DeckCreate,
+    user: User = Depends(require_api_user),
+    session: Session = Depends(get_session),
+):
+    deck = Deck(**deck_in.model_dump(), user_id=user.id)
+    session.add(deck)
+    session.commit()
+    session.refresh(deck)
+    return deck
+
+
+@router.patch("/decks/{deck_id}", response_model=DeckRead)
+def update_deck(
+    deck_id: int,
+    deck_in: DeckUpdate,
+    user: User = Depends(require_api_user),
+    session: Session = Depends(get_session),
+):
+    deck = get_owned_deck(deck_id, user, session)
+
+    for field, value in deck_in.model_dump(exclude_none=True).items():
+        setattr(deck, field, value)
+
+    session.add(deck)
+    session.commit()
+    session.refresh(deck)
+    return deck
+
+
+@router.delete("/decks/{deck_id}", status_code=204)
+def delete_deck(
+    deck_id: int,
+    user: User = Depends(require_api_user),
+    session: Session = Depends(get_session),
+):
+    deck = get_owned_deck(deck_id, user, session)
+
+    for card in session.exec(select(Card).where(Card.deck_id == deck.id)).all():
+        session.delete(card)
+
+    session.delete(deck)
+    session.commit()

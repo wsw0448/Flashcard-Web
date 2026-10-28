@@ -45,6 +45,17 @@ def require_user(
     return user
 
 
+def get_visible_deck(deck_id: int, user: Optional[User], session: Session) -> Deck:
+    """Return the deck if public or owned by the current user."""
+    deck = session.get(Deck, deck_id)
+
+    if deck is None or not (
+        deck.is_public or (user is not None and deck.user_id == user.id)
+    ):
+        raise HTTPException(status_code=404, detail="Deck not found")
+
+    return deck
+
 def get_owned_deck(deck_id: int, user: User, session: Session) -> Deck:
     deck = session.get(Deck, deck_id)
 
@@ -57,3 +68,61 @@ def get_owned_deck(deck_id: int, user: User, session: Session) -> Deck:
         raise HTTPException(status_code=403, detail="That isn't your deck")
 
     return deck
+
+
+def get_api_user(
+    user: Optional[User] = Depends(get_current_user),
+) -> Optional[User]:
+    """Return the current user, or None if not logged in."""
+    return user
+
+
+def require_api_user(
+    user: Optional[User] = Depends(get_api_user),
+) -> User:
+    """Require login for API requests."""
+    if user is None:
+        raise HTTPException(status_code=401, detail="Not logged in")
+
+    return user
+
+
+# CSRF FOR THE API
+
+SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+
+
+def has_body(request: Request) -> bool:
+    """True when the request carries a body."""
+    length = request.headers.get("content-length", "0").strip()
+    return length != "0" or "transfer-encoding" in request.headers
+
+
+def is_json(request: Request) -> bool:
+    """True when Content-Type says JSON."""
+    media_type = request.headers.get("content-type", "").split(";")[0]
+    return media_type.strip().lower() == "application/json"
+
+
+def verify_api_csrf(request: Request):
+    """Protect API writes against cross-origin requests."""
+    if request.method in SAFE_METHODS:
+        return
+
+    if not same_origin(request):
+        raise HTTPException(
+            status_code=403,
+            detail="Request came from another origin",
+        )
+
+    if request.headers.get("sec-fetch-site") in ("same-site", "cross-site"):
+        raise HTTPException(
+            status_code=403,
+            detail="Request came from another origin",
+        )
+
+    if has_body(request) and not is_json(request):
+        raise HTTPException(
+            status_code=415,
+            detail="Send the body as JSON",
+        )

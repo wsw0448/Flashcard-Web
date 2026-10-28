@@ -153,3 +153,30 @@ class CardForm(BaseModel):
    back: str = PydanticField(min_length=1)
 
 
+class UserPublic(BaseModel):
+    """What the API may show about any user."""
+
+    id: int
+    username: str
+
+
+class DeckCreate(BaseModel):
+    title: str = PydanticField(min_length=1, max_length=100)
+    description: Optional[str] = PydanticField(default=None, max_length=500)
+    is_public: bool = False
+
+
+class DeckUpdate(BaseModel):
+    """Every field is optional: leave one out (or send null) to keep it."""
+
+    title: Optional[str] = PydanticField(default=None, min_length=1, max_length=100)
+    description: Optional[str] = PydanticField(default=None, max_length=500)
+    is_public: Optional[bool] = None
+
+
+class DeckRead(BaseModel):
+    id: int
+    title: str
+    description: Optional[str]
+    is_public: bool
+    user_id: int
