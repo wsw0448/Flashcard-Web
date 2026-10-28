@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section>
+    <h2>{{ deck.title }}</h2>
+    <p>Owner: {{ deck.username }}</p>
+    <p>Tags: {{ deck.tags }}</p>
+
+    <h3>Cards</h3>
+    <p>
+        <a href="/decks/{{ deck.id }}/cards/new">Add card</a>
+    </p>
+
+    {% if cards %}
+    <table>
+        <thead>
+            <tr>
+                <th>Front</th>
+                <th>Back</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for card in cards %}
+            <tr>
+                <td><pre style="white-space: pre-wrap; margin: 0">{{ card.front | safe }}</pre></td>
+                <td><pre style="white-space: pre-wrap; margin: 0">{{ card.back | cardfmt }}</pre></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p>No cards in this deck yet.</p>
+    {% endif %}
+</section>
+{% endblock %}

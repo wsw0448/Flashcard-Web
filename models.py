@@ -19,6 +19,7 @@ class User(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     username: str
     email: str = Field(unique=True)
+    password_hash: Optional[str] = Field(default=None)
 
     created_at: Optional[datetime] = Field(
         default=None,
