@@ -6,7 +6,7 @@ from sqlmodel import Session, select
 
 from database import get_session
 from models import User, UserForm, Deck, Tag, Card, CardForm
-from auth import COOKIE_SECURE, SESSION_COOKIE, SESSION_LENGTH, hash_password, verify_password, get_current_user, require_user, get_owned_deck
+from auth import COOKIE_SECURE, SESSION_COOKIE, SESSION_LENGTH, get_current_user, require_user, get_owned_deck
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
@@ -500,11 +500,70 @@ def delete_card_page(
         status_code=status.HTTP_303_SEE_OTHER,
     )
 
+
+
 @router.post("/decks")
 def create_deck_page(
     request: Request,
     title: str = Form(""),
     tags: str = Form(""),
-    user: User = Depends(require_user),          # NEW
+    user: User = Depends(require_user),
     session: Session = Depends(get_session),
 ):
+    values = {
+        "title": title,
+        "tags": tags,
+    }
+
+    try:
+        form = DeckForm(
+            title=title,
+            user_id=user.id,
+        )
+    except ValidationError as exc:
+        return templates.TemplateResponse(
+            request=request,
+            name="decks/form.html",
+            context={
+                "heading": "New deck",
+                "action": "/decks",
+                "values": values,
+                "errors": collect_errors(exc),
+                "active": "decks",
+            },
+            status_code=400,
+        )
+
+    deck = Deck(
+        title=form.title,
+        user_id=user.id,
+    )
+
+    tag_names = list(
+        dict.fromkeys(
+            name.strip()
+            for name in tags.split(",")
+            if name.strip()
+        )
+    )
+
+    for name in tag_names:
+        tag = session.exec(
+            select(Tag).where(Tag.name == name)
+        ).first()
+
+        if not tag:
+            tag = Tag(name=name)
+            session.add(tag)
+            session.flush()
+
+        deck.tags.append(tag)
+
+    session.add(deck)
+    session.commit()
+    session.refresh(deck)
+
+    return RedirectResponse(
+        url=f"/decks/{deck.id}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )

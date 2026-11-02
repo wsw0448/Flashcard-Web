@@ -1,0 +1,52 @@
+
+{% extends "base.html" %}
+
+{% block title %}{{ deck.title }}{% endblock %}
+
+{% block content %}
+<h2>{{ deck.title }}</h2>
+
+<p>Owner: {{ deck.username }}</p>
+<p>Tags: {{ deck.tags }}</p>
+
+<p>
+  <a href="/decks/{{ deck.id }}/cards/new">Add a card</a>
+</p>
+
+<h3>Cards</h3>
+
+<p id="card-status" role="status" aria-live="polite"></p>
+
+{% if cards %}
+<table id="cards" data-deck-id="{{ deck.id }}">
+  <thead>
+    <tr>
+      <th>Front</th>
+      <th>Back</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for card in cards %}
+    <tr data-card-id="{{ card.id }}">
+      <td>{{ card.front }}</td>
+      <td>{{ card.back }}</td>
+      <td>
+        <a href="/cards/{{ card.id }}/edit">Edit</a>
+
+        <form class="delete-card" data-card-id="{{ card.id }}">
+          <button type="submit">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p id="no-cards">This deck has no cards yet.</p>
+<table id="cards" data-deck-id="{{ deck.id }}">
+  <tbody></tbody>
+</table>
+{% endif %}
+
+{% endblock %}
