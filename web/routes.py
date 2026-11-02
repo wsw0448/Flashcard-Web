@@ -268,6 +268,32 @@ def delete_user_page(
     )
 
 
+
+# Deck List
+
+@router.get("/decks")
+def list_decks_page(
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    decks = session.exec(select(Deck)).all()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="decks/list.html",
+        context={
+            "decks": [
+                {
+                    "id": deck.id,
+                    "title": deck.title,
+                }
+                for deck in decks
+            ],
+            "active": "decks",
+        },
+    )
+
+
 # Deck Detail
 
 @router.get("/decks/{deck_id}")

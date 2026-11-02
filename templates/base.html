@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
   <head>
@@ -15,14 +16,33 @@
       <nav aria-label="Main">
         <ul>
           <li>
-            <a href="/">Home</a>
+            <a href="/" {% if active == "home" %}aria-current="page"{% endif %}>Home</a>
           </li>
           <li>
-            <a href="/users">Users</a>
+            <a href="/users" {% if active == "users" %}aria-current="page"{% endif %}>Users</a>
           </li>
           <li>
-            <a href="/decks">Decks</a>
+            <a href="/decks" {% if active == "decks" %}aria-current="page"{% endif %}>Decks</a>
           </li>
+
+          {% if request.state.user %}
+            <li class="push nav-user">
+              Logged in as {{ request.state.user.username }}
+            </li>
+            <li>
+              <form method="post" action="/logout">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />
+                <button type="submit">Log out</button>
+              </form>
+            </li>
+          {% else %}
+            <li class="push">
+              <a href="/login" {% if active == "login" %}aria-current="page"{% endif %}>Log in</a>
+            </li>
+            <li>
+              <a href="/register" {% if active == "register" %}aria-current="page"{% endif %}>Register</a>
+            </li>
+          {% endif %}
         </ul>
       </nav>
     </header>

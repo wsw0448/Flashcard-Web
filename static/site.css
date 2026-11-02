@@ -1,0 +1,273 @@
+
+/* ====================================
+   TOKENS: every color and size, in one place
+   ==================================== */
+
+:root {
+  /* colors */
+  --color-bg: #f6f5fa;
+  --color-surface: #ffffff;
+  --color-text: #1f1b2d;
+  --color-muted: #5d5870;
+  --color-border: #d8d4e4;
+  --color-accent: #5b3fd1;
+  --color-accent-hover: #4a2fbd;
+  --color-accent-soft: #eeeafc;
+  --color-on-accent: #ffffff;
+  --color-error: #b3261e;
+
+  /* type */
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 20px;
+  --text-xl: 28px;
+
+  /* spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 40px;
+
+  /* shapes */
+  --radius: 8px;
+  --radius-lg: 16px;
+  --shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 4px 12px rgb(0 0 0 / 0.06);
+
+  /* widths */
+  --width-page: 960px;
+  --width-label: 128px;
+  --width-deck: 240px;
+  --width-study: 640px;
+  --card-min-height: 240px;
+}
+
+
+/* ====================================
+   BASE: the whole page
+   ==================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+a {
+  color: var(--color-accent);
+}
+
+h2 {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-xl);
+}
+
+main {
+  max-width: var(--width-page);
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-5);
+}
+
+footer {
+  padding: var(--space-5);
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+
+
+/* ====================================
+   BUTTONS
+   ==================================== */
+
+button,
+.button-link {
+  --button-bg: var(--color-accent);
+  --button-bg-hover: var(--color-accent-hover);
+  --button-text: var(--color-on-accent);
+
+  font: inherit;
+  padding: var(--space-2) var(--space-4);
+  color: var(--button-text);
+  background: var(--button-bg);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+button:hover,
+.button-link:hover {
+  background: var(--button-bg-hover);
+}
+
+button:disabled {
+  --button-bg-hover: var(--button-bg);
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.quiet-button {
+  --button-bg: transparent;
+  --button-bg-hover: var(--color-accent-soft);
+  --button-text: var(--color-accent);
+}
+
+
+/* ====================================
+   NAV BUTTON
+   ==================================== */
+
+nav button {
+  --button-bg: transparent;
+  --button-bg-hover: var(--color-accent-soft);
+  --button-text: var(--color-accent);
+
+  border-color: var(--color-accent);
+}
+
+
+/* ====================================
+   DECK LIST
+   ==================================== */
+
+.deck-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.deck-list > li {
+  flex: 1 1 var(--width-deck);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.deck-list > li > a {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.deck-list form {
+  margin-top: auto;
+}
+
+
+/* ====================================
+   FORMS
+   ==================================== */
+
+input,
+textarea,
+select {
+  font: inherit;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+main form p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+}
+
+main form label {
+  flex: 0 0 var(--width-label);
+}
+
+main form p input,
+main form p textarea,
+main form p select {
+  flex: 1;
+  min-width: 0;
+}
+
+main form p input[type="checkbox"] {
+  flex: none;
+}
+
+.error {
+  flex-basis: 100%;
+  padding-left: calc(var(--width-label) + var(--space-3));
+  font-size: var(--text-sm);
+  color: var(--color-error);
+}
+
+
+/* ====================================
+   TABLES
+   ==================================== */
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+th,
+td {
+  padding: var(--space-3);
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--color-border);
+}
+
+th {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.card-text {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+}
+
+form.inline {
+  display: inline;
+}
+
+
+/* ====================================
+   EDIT LINKS: quiet buttons
+   ==================================== */
+
+.button-link {
+  --button-bg: transparent;
+  --button-bg-hover: var(--color-accent-soft);
+  --button-text: var(--color-accent);
+
+  display: inline-block;
+  border-color: var(--color-accent);
+  text-decoration: none;
+}
+
+form.delete-card {
+  display: inline;
+}
