@@ -383,6 +383,78 @@ form.delete-card {
   margin: 0 auto;
 }
 
+.study-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.study-tools p {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.study-progress button[data-result="got"] {
+  --button-bg: var(--color-accent);
+  --button-bg-hover: var(--color-accent);
+}
+
+.study-progress button[data-result="missed"] {
+  --button-bg: var(--color-error);
+  --button-bg-hover: var(--color-error);
+}
+
+.study-grade,
+.study-results-actions {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.study-grade button,
+.study-results-actions button {
+  flex: 1;
+}
+
+#study-missed {
+  --button-bg: transparent;
+  --button-bg-hover: var(--color-accent-soft);
+  --button-text: var(--color-error);
+  border-color: var(--color-error);
+}
+
+.study-results {
+  max-width: var(--width-study);
+  margin: 0 auto;
+}
+
+.results-review li + li {
+  margin-top: var(--space-2);
+}
+
+
+.study-progress button {
+  --button-bg: var(--color-surface);
+  --button-bg-hover: var(--color-accent-soft);
+  min-height: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 2px solid var(--color-border);
+  border-radius: 50%;
+}
+
+.study-progress button[data-state="past"] {
+  --button-bg: var(--color-border);
+}
+
+.study-progress button[aria-current="step"] {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-accent-soft);
+}
+
 .study-card {
   --button-bg: var(--color-surface);
   --button-bg-hover: var(--color-surface);

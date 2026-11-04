@@ -339,6 +339,46 @@ def deck_detail_page(
     )
 
 
+
+# Study Page
+
+@router.get("/decks/{deck_id}/study")
+def study_deck_page(
+    deck_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    deck = session.get(Deck, deck_id)
+
+    if not deck:
+        raise HTTPException(
+            status_code=404,
+            detail="Deck not found",
+        )
+
+    cards = session.exec(
+        select(Card).where(Card.deck_id == deck_id)
+    ).all()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="decks/study.html",
+        context={
+            "deck": deck,
+            "cards": [
+                {
+                    "id": card.id,
+                    "front": card.front,
+                    "back": card.back,
+                }
+                for card in cards
+            ],
+            "active": "decks",
+        },
+    )
+
+
+
 # Card CRUD
 
 @router.get("/decks/{deck_id}/cards/new")
