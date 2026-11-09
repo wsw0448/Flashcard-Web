@@ -35,6 +35,8 @@ class User(SQLModel, table=True):
         },
     )
 
+    password_hash: Optional[str] = Field(default=None)
+
 
 class DeckTagLink(SQLModel, table=True):
     deck_id: Optional[int] = Field(
