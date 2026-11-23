@@ -4,9 +4,12 @@ export const conn = $state({
   messages: [],
   started: false,
   error: "",
+
   decks: [],
   deckId: null,
   question: null,
+  scores: {},
+  result: "",
 });
 
 let socket = null;
@@ -24,6 +27,8 @@ export function connect(name) {
   conn.decks = [];
   conn.deckId = null;
   conn.question = null;
+  conn.scores = {};
+  conn.result = "";
 
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
 
@@ -48,6 +53,11 @@ export function connect(name) {
       conn.deckId = message.deck_id;
     } else if (message.type === "question") {
       conn.question = message.question;
+      conn.result = "";
+    } else if (message.type === "scores") {
+      conn.scores = message.scores;
+    } else if (message.type === "result") {
+      conn.result = message.correct ? "correct" : "wrong";
     } else if (message.type === "chat") {
       conn.messages = [...conn.messages, message];
     }
@@ -89,4 +99,6 @@ export function disconnect() {
   conn.decks = [];
   conn.deckId = null;
   conn.question = null;
+  conn.scores = {};
+  conn.result = "";
 }

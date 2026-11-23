@@ -10,6 +10,7 @@ class ConnectionManager:
         # the game everyone is playing
         self.questions: list[dict] = []  # this round's cards, shuffled
         self.current = 0  # index of the question being asked
+        self.scores: dict[str, int] = {}  # player name -> points
 
     def player_names(self) -> list[str]:
         return list(self.clients.values())
@@ -37,6 +38,7 @@ class ConnectionManager:
             # the last player left: clear the game for whoever joins next
             self.questions = []
             self.current = 0
+            self.scores = {}
 
     async def broadcast_players(self):
         await self.broadcast_json({"type": "players", "players": self.player_names()})

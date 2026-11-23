@@ -1,7 +1,7 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from realtime.ws_manager import manager
-from realtime.trivia import load_deck, public_decks
+from realtime.trivia import load_deck, public_decks, normalize
 
 import random
 
@@ -50,24 +50,76 @@ async def pick_deck(name: str, deck_id):
     random.shuffle(questions)
     manager.questions = questions
     manager.current = 0
+    manager.scores = {}
 
-    await manager.broadcast_json({
-        "type": "deck",
-        "deck_id": deck_id,
-    })
 
-    await manager.say(
-        f"{name} picked {title}: {len(questions)} questions."
-    )
-
+    await manager.broadcast_json({"type": "deck", "deck_id": deck_id})
+    await manager.say(f"{name} picked {title}: {len(questions)} questions.")
+    await manager.broadcast_json({"type": "scores", "scores": manager.scores})
     await send_question()
 
 
 async def end_round():
-    """The last question is over."""
+    """The last question is over: announce the winner, or the tie."""
+    if not manager.scores:
+        await manager.say(
+            "That's the last question, and nobody scored. Pick a deck to play again."
+        )
+        return
+
+    best = max(manager.scores.values())
+
+    winners = [
+        name
+        for name, score in manager.scores.items()
+        if score == best
+    ]
+
+    if len(winners) == 1:
+        result = f"{winners[0]} wins!"
+    else:
+        result = "It's a tie between " + " and ".join(winners) + "!"
+
     await manager.say(
-        "That's the last question. Pick a deck to play again."
+        f"That's the last question. {result} Pick a deck to play again."
     )
+
+
+async def check_answer(ws: WebSocket, name: str, guess: str):
+    q = manager.current_question()
+
+    if q is None:
+        return
+
+    if normalize(guess) != normalize(q["answer"]):
+        await manager.send_json(
+            ws,
+            {"type": "result", "correct": False}
+        )
+        return
+
+    # Right! Score it and move on before any await.
+    manager.scores[name] = manager.scores.get(name, 0) + q["points"]
+    manager.current += 1
+
+    await manager.send_json(
+        ws,
+        {"type": "result", "correct": True}
+    )
+
+    await manager.say(
+        f"{name} got it: {q['answer']} (+{q['points']})"
+    )
+
+    await manager.broadcast_json(
+        {"type": "scores", "scores": manager.scores}
+    )
+
+    await send_question()
+
+    if manager.current_question() is None:
+        await end_round()
+
 
 
 async def skip_question(name: str):
@@ -129,6 +181,8 @@ async def ws_endpoint(ws: WebSocket, name: str = ""):
             elif kind == "next":
                 await skip_question(name)
 
+            elif kind == "answer":
+                await check_answer(ws, name, str(message.get("text", "")))
 
     except WebSocketDisconnect:
         pass

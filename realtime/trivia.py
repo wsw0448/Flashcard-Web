@@ -41,3 +41,8 @@ def load_deck(deck_id: int) -> tuple[str, list[dict]] | None:
         ]
 
         return deck.title, questions
+
+
+def normalize(text: str) -> str:
+    """Lowercase and squash runs of spaces."""
+    return " ".join(text.lower().split())

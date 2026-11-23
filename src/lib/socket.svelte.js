@@ -12,7 +12,10 @@ export const conn = $state({
   decks: /** @type {{ id: number, title: string }[]} */ ([]),
   deckId: /** @type {number | ""} */ (""),
   question: /** @type {{ number: number, total: number, text: string, points: number } | null} */ (null),
+  scores: /** @type {Record<string, number>} */ ({}),
+  result: "", // "", "correct" or "wrong"
 });
+
 
 /** @type {WebSocket | undefined} */
 let ws;
@@ -44,6 +47,11 @@ export function connect(name) {
       conn.deckId = message.deck_id;
     } else if (message.type === "question") {
       conn.question = message.question;
+      conn.result = "";
+    } else if (message.type === "scores") {
+      conn.scores = message.scores;
+    } else if (message.type === "result") {
+      conn.result = message.correct ? "correct" : "wrong";
     }
   };
 
@@ -81,5 +89,8 @@ export function disconnect() {
   conn.decks = [];
   conn.deckId = "";
   conn.question = null;
+
+  conn.scores = {};
+  conn.result = "";
 }
-}
+

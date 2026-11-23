@@ -1,9 +1,21 @@
+
 <script>
   import { conn, send } from "./socket.svelte.js";
 
   let { ondone } = $props();
   let selectedDeck = $state("");
   let chatText = $state("");
+  let guess = $state("");
+
+  // Show players in descending score order.
+  let board = $derived(
+    conn.players
+      .map((name) => ({
+        name,
+        score: conn.scores[name] ?? 0,
+      }))
+      .sort((a, b) => b.score - a.score),
+  );
 
   function pickDeck() {
     if (selectedDeck) {
@@ -23,6 +35,17 @@
       send({ type: "chat", text });
       chatText = "";
     }
+  }
+
+  function submitAnswer(event) {
+    event.preventDefault();
+
+    const text = guess.trim();
+
+    if (!text) return;
+
+    send({ type: "answer", text });
+    guess = "";
   }
 </script>
 
@@ -45,106 +68,163 @@
     </button>
   </div>
 
-  {#if conn.deckId !== null}
-    {#if conn.question}
-      <p class="meta">
-        Question {conn.question.number} of {conn.question.total}
-        · {conn.question.points} pts
+  {#if conn.question}
+    <p class="meta">
+      Question {conn.question.number} of {conn.question.total}
+      · {conn.question.points} pts
+    </p>
+
+    <p class="question">{conn.question.text}</p>
+
+    <form class="answer" onsubmit={submitAnswer}>
+      <label for="guess">Your answer:</label>
+      <input
+        id="guess"
+        bind:value={guess}
+        autocomplete="off"
+      />
+      <button type="submit">Answer</button>
+    </form>
+
+    {#if conn.result}
+      <p class="result" data-result={conn.result}>
+        {conn.result === "correct"
+          ? "Correct!"
+          : "Not quite. Try again."}
       </p>
-
-      <p class="question">{conn.question.text}</p>
-
-      <button onclick={() => send({ type: "next" })}>
-        Skip question
-      </button>
-    {:else}
-      <p>No active question. Choose a deck to play again.</p>
     {/if}
+
+    <button onclick={() => send({ type: "next" })}>
+      Skip question
+    </button>
+  {:else if conn.deckId !== null && conn.deckId !== ""}
+    <p>No active question. Choose a deck to play again.</p>
   {/if}
 
-  <div class="chat">
-    <h4>Game Chat</h4>
+  <div class="table">
+    <div class="chat">
+      <h4>Game Chat</h4>
 
-    <ul>
-      {#each conn.messages as message, i (i)}
+      <ul>
+        {#each conn.messages as message, i (i)}
+          <li>
+            <strong>{message.name}:</strong> {message.text}
+          </li>
+        {/each}
+      </ul>
+
+      <form onsubmit={sendChat}>
+        <input
+          bind:value={chatText}
+          placeholder="Write a message..."
+        />
+        <button type="submit" disabled={!chatText.trim()}>
+          Send
+        </button>
+      </form>
+    </div>
+
+    <ol class="board">
+      {#each board as player (player.name)}
         <li>
-          <strong>{message.name}:</strong> {message.text}
+          <span>{player.name}</span>
+          <strong>{player.score}</strong>
         </li>
       {/each}
-    </ul>
-
-    <form onsubmit={sendChat}>
-      <input bind:value={chatText} placeholder="Write a message..." />
-      <button type="submit" disabled={!chatText.trim()}>Send</button>
-    </form>
+    </ol>
   </div>
 
   <button onclick={ondone}>Leave Game</button>
 </section>
 
-
 <style>
-.game {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
-  max-width: var(--width-study);
-  padding: var(--space-5);
-  background: var(--color-surface);
-  border: 2px solid var(--color-accent);
-  border-radius: var(--radius-lg);
-}
+  .game {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+    max-width: var(--width-study);
+    padding: var(--space-5);
+    background: var(--color-surface);
+    border: 2px solid var(--color-accent);
+    border-radius: var(--radius-lg);
+  }
 
-.game h3,
-.game p {
-  margin: 0;
-}
+  .game h3,
+  .game p {
+    margin: 0;
+  }
 
-.meta {
-  color: var(--color-muted);
-}
+  .meta {
+    color: var(--color-muted);
+  }
 
-.question {
-  font-size: var(--text-card);
-  white-space: pre-wrap;
-}
+  .question {
+    font-size: var(--text-card);
+    white-space: pre-wrap;
+  }
 
-.answer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
+  .answer,
+  .deck {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
 
-.chat {
-  align-self: stretch;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  max-height: 16rem;
-  min-height: 16rem;
-  overflow-y: auto;
-  padding: var(--space-3);
-  border: 1px solid var(--color-muted);
-  border-radius: var(--radius-lg);
-}
+  .table {
+    align-self: stretch;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
 
-.chat ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1, 0.25rem);
-}
+  .board {
+    flex: 1 1 10rem;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
 
-.result[data-result="correct"] {
-  color: var(--color-accent);
-  font-weight: 600;
-}
+  .board li {
+    display: flex;
+    justify-content: space-between;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+  }
 
-.result[data-result="wrong"] {
-  color: var(--color-error);
-}
+  .chat {
+    flex: 3 1 16rem;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-height: 16rem;
+    min-height: 16rem;
+    overflow-y: auto;
+    padding: var(--space-3);
+    border: 1px solid var(--color-muted);
+    border-radius: var(--radius-lg);
+  }
+
+  .chat ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1, 0.25rem);
+  }
+
+  .result[data-result="correct"] {
+    color: var(--color-accent);
+    font-weight: 600;
+  }
+
+  .result[data-result="wrong"] {
+    color: var(--color-error);
+  }
 </style>
