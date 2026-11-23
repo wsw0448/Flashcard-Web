@@ -1,20 +1,36 @@
 <script>
-  import { WAITING } from "./mock.js";
+  import { conn, send } from "./socket.svelte.js";
 
   let { you, onleave } = $props();
-
-  // the players already waiting, then you
-  let players = $derived([...WAITING, { id: "you", name: you }]);
 </script>
 
 <section class="lobby">
   <h3>Lobby</h3>
-  <ul class="players">
-    {#each players as player (player.id)}
-      <li>{player.name}</li>
-    {/each}
-  </ul>
-  <button type="button" onclick={onleave}>Leave</button>
+
+  {#if conn.status === "connecting"}
+    <p>Connecting to the game server...</p>
+  {:else if conn.status === "open"}
+    <p>Welcome, {you}!</p>
+
+    <ul class="players">
+      {#each conn.players as player (player)}
+        <li>{player}</li>
+      {/each}
+    </ul>
+  {:else}
+    <p class="error">{conn.error || "Disconnected from server."}</p>
+  {/if}
+
+  <div class="lobby-actions">
+    <button onclick={onleave}>Leave</button>
+
+    <button
+      onclick={() => send({ type: "start" })}
+      disabled={conn.status !== "open"}
+    >
+      Start Game
+    </button>
+  </div>
 </section>
 
 <style>
@@ -45,7 +61,8 @@
     border-radius: var(--radius);
   }
 
-  .lobby button {
-    align-self: flex-start;
+  .lobby-actions {
+    display: flex;
+    justify-content: space-between;
   }
 </style>

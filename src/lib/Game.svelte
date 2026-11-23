@@ -2,10 +2,36 @@
   import { conn, send } from "./socket.svelte.js"; // the connection opened in the lobby
 
   let { ondone } = $props();
-
+  
+  function pickDeck(event) {
+    send({ type: "deck", deck_id: Number(event.target.value) });
+  }
 </script>
 
 <section class="game">
+
+<p class="deck">
+  <label for="deck">Deck</label>
+  <select id="deck" value={conn.deckId} onchange={pickDeck}>
+    <option value="" disabled>Choose a deck…</option>
+    {#each conn.decks as deck (deck.id)}
+      <option value={deck.id}>{deck.title}</option>
+    {/each}
+  </select>
+</p>
+
+
+{#if conn.question}
+  <p class="meta">
+    Question {conn.question.number} of {conn.question.total} · {conn.question.points} pts
+  </p>
+
+  <p class="question">{conn.question.text}</p>
+
+  <button onclick={() => send({ type: "next"})]>
+    Skip question
+  </button>
+{/if}
 
 </section>
 
@@ -37,6 +63,13 @@
   }
 
   .answer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .deck {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

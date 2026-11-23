@@ -1,24 +1,38 @@
 <script>
   import Lobby from "./lib/Lobby.svelte";
-  import { WAITING } from "./lib/mock.js";
+  import Game from "./lib/Game.svelte";
+  import { conn, connect, disconnect } from "./lib/socket.svelte.js";
 
-  let screen = $state("join"); // "join" or "lobby"
+  let screen = $state("join");
   let name = $state("");
 
   let cleanName = $derived(name.trim());
-  let nameError = $derived.by(() => {
-    const taken = WAITING.some(
-      (player) => player.name.toLowerCase() === cleanName.toLowerCase()
-    );
-    return taken ? "Someone in the lobby already has that name." : "";
+  let canJoin = $derived(cleanName.length > 0);
+
+  $effect(() => {
+    if (conn.error && screen !== "join") {
+      screen = "join";
+    }
   });
-  let canJoin = $derived(cleanName.length > 0 && nameError === "");
+
+  $effect(() => {
+    if (conn.started && screen === "lobby") {
+      screen = "game";
+    }
+  });
 
   function join(event) {
-    event.preventDefault(); // don't reload the page
+    event.preventDefault();
+
     if (canJoin) {
+      connect(cleanName);
       screen = "lobby";
     }
+  }
+
+  function leave() {
+    disconnect();
+    screen = "join";
   }
 </script>
 
@@ -29,16 +43,24 @@
     <form class="join" onsubmit={join}>
       <p>
         <label for="name">Your name</label>
-        <input id="name" bind:value={name} maxlength="20" autocomplete="nickname" />
+        <input
+          id="name"
+          bind:value={name}
+          maxlength="20"
+          autocomplete="nickname"
+        />
         <span class="hint">{cleanName.length} / 20</span>
-        {#if nameError}
-          <span class="error">{nameError}</span>
+
+        {#if conn.error}
+          <span class="error">{conn.error}</span>
         {/if}
       </p>
       <button disabled={!canJoin}>Join</button>
     </form>
-  {:else}
-    <Lobby you={cleanName} onleave={() => (screen = "join")} />
+  {:else if screen === "lobby"}
+    <Lobby you={cleanName} onleave={leave} />
+  {:else if screen === "game"}
+    <Game ondone={leave} />
   {/if}
 </main>
 

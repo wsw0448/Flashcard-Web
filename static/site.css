@@ -3,7 +3,7 @@
    ==================================== */
 
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
 
   /* colors */
   --color-bg: #f6f5fa;
@@ -44,11 +44,11 @@
   --width-label: 8rem;
   --width-deck: 15rem;
   --width-study: 40rem;
+  --card-min-height: 50dvh;
 
   /* phone-first sizes */
   --gutter: var(--space-4);
   --tap: 2.75rem;
-  --card-min-height: 50dvh;
 }
 
 
@@ -81,8 +81,6 @@
     --color-on-accent: #15131c;
     --color-error: #ff8a80;
     --shadow: none;
-
-    color-scheme: dark;
   }
 }
 
@@ -104,6 +102,13 @@ body {
   line-height: 1.5;
   color: var(--color-text);
   background: var(--color-bg);
+}
+
+img,
+svg,
+video {
+  max-width: 100%;
+  height: auto;
 }
 
 a {
@@ -192,10 +197,11 @@ header {
 
 header h1 {
   margin: 0;
+  font-size: var(--text-lg);
 }
 
 header h1 a {
-  color: var(--color-text);
+  color: inherit;
   text-decoration: none;
 }
 
@@ -220,6 +226,8 @@ nav a {
 
 nav a[aria-current="page"] {
   color: var(--color-accent);
+  text-decoration: underline 2px;
+  text-underline-offset: 6px;
 }
 
 @media (hover: hover) {
@@ -228,12 +236,38 @@ nav a[aria-current="page"] {
   }
 }
 
+nav .push {
+  margin-left: auto;
+}
+
+.nav-user {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
 nav button {
   --button-bg: transparent;
   --button-bg-hover: var(--color-accent-soft);
   --button-text: var(--color-accent);
 
   border-color: var(--color-accent);
+}
+
+@media (min-width: 48rem) {
+  header {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-6);
+  }
+
+  nav {
+    flex: 1;
+  }
+
+  nav ul {
+    flex-wrap: nowrap;
+    gap: var(--space-5);
+  }
 }
 
 
@@ -274,7 +308,7 @@ nav button {
 
 
 /* ====================================
-   FORMS
+   FORMS: label above the box, then beside it
    ==================================== */
 
 input,
@@ -310,6 +344,36 @@ main form p input[type="checkbox"] {
 .error {
   font-size: var(--text-sm);
   color: var(--color-error);
+}
+
+@media (min-width: 48rem) {
+  main form p {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  main form label {
+    flex: 0 0 var(--width-label);
+    font-weight: 400;
+  }
+
+  main form p input,
+  main form p textarea,
+  main form p select {
+    flex: 1;
+    min-width: 0;
+  }
+
+  main form p input[type="checkbox"] {
+    flex: none;
+  }
+
+  .error {
+    flex-basis: 100%;
+    padding-left: calc(var(--width-label) + var(--space-3));
+  }
 }
 
 
@@ -359,7 +423,12 @@ form.inline {
   --button-text: var(--color-accent);
 
   display: inline-block;
-  border-color: var(--color-accent);
+  min-height: var(--tap);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-4);
+  color: var(--button-text);
+  background: var(--button-bg);
   text-decoration: none;
 }
 
@@ -437,7 +506,6 @@ form.delete-card {
   margin-top: var(--space-2);
 }
 
-
 .study-progress button {
   --button-bg: var(--color-surface);
   --button-bg-hover: var(--color-accent-soft);
@@ -482,23 +550,41 @@ form.delete-card {
   }
 }
 
+.study-card[data-side="back"] {
+  --button-bg: var(--color-accent-soft);
+  --button-bg-hover: var(--color-accent-soft);
+  border-color: var(--color-accent);
+}
+
+.study-card::before {
+  content: "Front";
+  display: block;
+  margin-bottom: var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.study-card[data-side="back"]::before {
+  content: "Back";
+  color: var(--color-accent);
+}
+
 
 /* ====================================
    STUDY CONTROLS: mobile layout
    ==================================== */
 
 .study-controls {
-  position: fixed;
+  position: sticky;
   bottom: 0;
-  left: 0;
-  right: 0;
-
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-3);
-  padding: var(--space-3);
+  padding: var(--space-3) 0;
   background: var(--color-bg);
-  z-index: 10;
 }
 
 .study-controls p {
@@ -520,52 +606,6 @@ form.delete-card {
    ==================================== */
 
 @media (min-width: 48rem) {
-
-  header {
-    flex-direction: row;
-    align-items: center;
-    gap: var(--space-6);
-  }
-
-  nav {
-    flex: 1;
-  }
-
-  nav ul {
-    flex-wrap: nowrap;
-    gap: var(--space-5);
-  }
-
-  main form p {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-2) var(--space-3);
-  }
-
-  main form label {
-    flex: 0 0 var(--width-label);
-    font-weight: 400;
-  }
-
-  main form p input,
-  main form p textarea,
-  main form p select {
-    flex: 1;
-    min-width: 0;
-  }
-
-  main form p input[type="checkbox"] {
-    flex: none;
-  }
-
-  .error {
-    flex-basis: 100%;
-    padding-left: calc(var(--width-label) + var(--space-3));
-  }
-
-  /* Study page desktop layout */
-
   .study-area {
     gap: var(--space-4);
   }
@@ -594,6 +634,13 @@ form.delete-card {
 }
 
 
+/* Respect the HTML hidden attribute */
+
+[hidden] {
+  display: none !important;
+}
+
+
 /* ====================================
    REDUCED MOTION
    ==================================== */
@@ -606,10 +653,4 @@ form.delete-card {
   button:active:not(:disabled) {
     transform: none;
   }
-}
-
-
-/* Respect the HTML hidden attribute */
-[hidden] {
-  display: none !important;
 }

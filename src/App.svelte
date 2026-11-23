@@ -1,22 +1,28 @@
 <script>
-  import Lobby from "./lib/Lobby.svelte";
+  import Lobby from "./Lobby.svelte";
+  import Game from "./lib/Game.svelte";
   import { conn, connect, disconnect } from "./lib/socket.svelte.js";
 
-  let screen = $state("join"); // "join", "lobby" or "game"
+  let screen = $state("join");
   let name = $state("");
 
   let cleanName = $derived(name.trim());
   let canJoin = $derived(cleanName.length > 0);
 
-  // The server refused us (name taken) or the connection dropped: back to the join form.
   $effect(() => {
     if (conn.error && screen !== "join") {
       screen = "join";
     }
   });
 
+  $effect(() => {
+    if (conn.started && screen === "lobby") {
+      screen = "game";
+    }
+  });
+
   function join(event) {
-    event.preventDefault(); // don't reload the page
+    event.preventDefault();
     if (canJoin) {
       connect(cleanName);
       screen = "lobby";
@@ -44,8 +50,10 @@
       </p>
       <button disabled={!canJoin}>Join</button>
     </form>
-  {:else}
+  {:else if screen === "lobby"}
     <Lobby you={cleanName} onleave={leave} />
+  {:else if screen === "game"}
+    <Game ondone={leave} />
   {/if}
 </main>
 

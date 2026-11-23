@@ -1,25 +1,19 @@
 {% extends "base.html" %}
 
 {% block content %}
-<section>
+  <section>
     <h2>Decks</h2>
 
-    {% if request.state.user %}
-        <p><a href="/decks/new">+ New deck</a></p>
-    {% endif %}
-
     {% if decks %}
-        <ul class="deck-list">
-            {% for deck in decks %}
-                <li>
-                    <a href="/decks/{{ deck.id }}">
-                        {{ deck.title }}
-                    </a>
-                </li>
-            {% endfor %}
-        </ul>
+      <ul class="deck-list">
+        {% for deck in decks %}
+          <li>
+            <a href="/decks/{{ deck.id }}">{{ deck.title }}</a>
+          </li>
+        {% endfor %}
+      </ul>
     {% else %}
-        <p>No decks yet. Create your first deck!</p>
+      <p>No decks yet.</p>
     {% endif %}
-</section>
+  </section>
 {% endblock %}

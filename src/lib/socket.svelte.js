@@ -3,11 +3,15 @@
 // when App.svelte swaps the Lobby out for the Game.
 
 export const conn = $state({
-  status: "idle", // "idle", "connecting", "open" or "closed"
+  status: "idle",
   players: /** @type {string[]} */ ([]),
   messages: /** @type {{ name: string, text: string }[]} */ ([]),
   started: false,
   error: "",
+  // the game
+  decks: /** @type {{ id: number, title: string }[]} */ ([]),
+  deckId: /** @type {number | ""} */ (""),
+  question: /** @type {{ number: number, total: number, text: string, points: number } | null} */ (null),
 });
 
 /** @type {WebSocket | undefined} */
@@ -27,14 +31,22 @@ export function connect(name) {
 
   ws.onmessage = (event) => {
     const message = JSON.parse(event.data);
+
     if (message.type === "players") {
       conn.players = message.players;
     } else if (message.type === "chat") {
       conn.messages.push({ name: message.name, text: message.text });
     } else if (message.type === "start") {
       conn.started = true;
+    } else if (message.type === "decks") {
+      conn.decks = message.decks;
+    } else if (message.type === "deck") {
+      conn.deckId = message.deck_id;
+    } else if (message.type === "question") {
+      conn.question = message.question;
     }
   };
+
 
   ws.onclose = (event) => {
     conn.status = "closed";
@@ -65,4 +77,9 @@ export function disconnect() {
   conn.players = [];
   conn.messages = [];
   conn.started = false;
+
+  conn.decks = [];
+  conn.deckId = "";
+  conn.question = null;
+}
 }
