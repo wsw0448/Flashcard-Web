@@ -59,7 +59,24 @@
 </script>
 
 <section class="game">
-  {#if conn.roundOver}
+  {#if conn.correctAnswer}
+    <div class="answer-announcement">
+      <h2>{conn.correctAnswer.name} Correct!</h2>
+
+      <p class="announcement-answer">
+        {conn.correctAnswer.answer}
+      </p>
+
+      <p>
+        +{conn.correctAnswer.points} points
+      </p>
+
+      <p class="announcement-wait">
+        Preparing the next question...
+      </p>
+    </div>
+
+  {:else if conn.roundOver}
     <div class="results">
       <h2>Game Results</h2>
       <p>Congratulations to all players!</p>
@@ -269,7 +286,7 @@
     border: 1px solid var(--color-muted);
     border-radius: var(--radius-lg);
   }
-nano src/lib/Game.svelte
+
   .chat ul {
     margin: 0;
     padding: 0;
@@ -319,24 +336,25 @@ nano src/lib/Game.svelte
     border: 2px solid var(--color-border);
     border-radius: var(--radius-lg);
     overflow-wrap: anywhere;
+    text-align: center;
   }
 
   .podium-place.gold {
-    min-height: 12rem;
+    min-height: 14rem;
     border-color: #d4a017;
     background: #fff4cc;
     color: #765300;
   }
 
   .podium-place.silver {
-    min-height: 9rem;
+    min-height: 12rem;
     border-color: #aab4c0;
     background: #edf0f4;
     color: #46515e;
   }
 
   .podium-place.bronze {
-    min-height: 7rem;
+    min-height: 10rem;
     border-color: #b87333;
     background: #f8e3d2;
     color: #75401e;
@@ -360,15 +378,52 @@ nano src/lib/Game.svelte
     border-bottom: 1px solid var(--color-border);
   }
 
-  .podium-place.silver {
-    order: 2;
-  }
-
   .podium-place.gold {
     order: 1;
+    height: 12rem;
+    min-height: 12rem;
+  }
+
+  .podium-place.silver {
+    order: 2;
+    height: 9rem;
+    min-height: 9rem;
   }
 
   .podium-place.bronze {
     order: 3;
+    height: 7rem;
+    min-height: 7rem;
+  }
+
+
+  .answer-announcement {
+    width: 100%;
+    min-height: 20rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    text-align: center;
+  }
+
+  .announcement-icon {
+    font-size: 4rem;
+  }
+
+  .answer-announcement h2 {
+    font-size: 2rem;
+    color: var(--color-accent);
+  }
+
+  .announcement-answer {
+    font-size: 1.5rem;
+    font-weight: 700;
+  }
+
+  .announcement-wait {
+    color: var(--color-muted);
+    font-size: 0.9rem;
   }
 </style>

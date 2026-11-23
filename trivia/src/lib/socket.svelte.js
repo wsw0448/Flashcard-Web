@@ -13,6 +13,7 @@ export const conn = $state({
 
   roundOver: false,
   finalRankings: [],
+  correctAnswer: null,
 
 });
 
@@ -33,6 +34,7 @@ export function connect(name) {
   conn.question = null;
   conn.scores = {};
   conn.result = "";
+  conn.correctAnswer = null;
 
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
 
@@ -58,13 +60,20 @@ export function connect(name) {
     } else if (message.type === "question") {
       conn.question = message.question;
       conn.result = "";
+      conn.correctAnswer = null;
     } else if (message.type === "scores") {
       conn.scores = message.scores;
     } else if (message.type === "round_over") {
       conn.finalRankings = message.rankings;
       conn.roundOver = true;
+    } else if (message.type === "answer_correct") {
+      conn.correctAnswer = {
+        name: message.name,
+        answer: message.answer,
+        points: message.points,
+      };
     } else if (message.type === "result") {
-      conn.result = message.correct ? "correct" : "wrong";
+        conn.result = message.correct ? "correct" : "wrong";
     } else if (message.type === "chat") {
       conn.messages = [...conn.messages, message];
     }
@@ -111,4 +120,5 @@ export function disconnect() {
 
   conn.roundOver = false;
   conn.finalRankings = [];
+  conn.correctAnswer = null;
 }
