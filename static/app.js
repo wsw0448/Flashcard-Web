@@ -1,10 +1,5 @@
 console.log("app.js loaded");
 
-// ====================================
-// HELPERS
-// ====================================
-
-/** The reason an API request failed: FastAPI's "detail", or the status code. */
 async function problem(response) {
   const data = await response.json().catch(() => null);
 
@@ -15,8 +10,6 @@ async function problem(response) {
   return `${response.status} ${response.statusText}`;
 }
 
-
-// Shuffle an array using Fisher-Yates
 function shuffled(items) {
   const result = [...items];
 
@@ -28,61 +21,31 @@ function shuffled(items) {
   return result;
 }
 
-
-/** Holds state. set() changes it and calls every subscriber with the new state. */
-function createStore(initial) {
-  let state = initial;
-  const subscribers = [];
-
-  return {
-    get() {
-      return state;
-    },
-
-    set(changes) {
-      state = { ...state, ...changes };
-
-      for (const subscriber of subscribers) {
-        subscriber(state);
-      }
-    },
-
-    subscribe(subscriber) {
-      subscribers.push(subscriber);
-      subscriber(state);
-    },
-  };
-}
-
-
-// ====================================
-// DYNAMIC DELETE CARD
-// ====================================
-
+// Delete cards on the deck detail page.
 document.addEventListener("submit", async (event) => {
   const form = event.target.closest("form.delete-card");
 
-  if (!form) {
-    return;
-  }
+  if (!form) return;
 
   event.preventDefault();
 
   const cardId = form.dataset.cardId;
   const row = form.closest("tr");
   const status = document.querySelector("#card-status");
-
-  if (!cardId || !row) {
-    return;
-  }
-
   const button = form.querySelector("button");
+
+  if (!cardId || !row || !button) return;
+
   button.disabled = true;
-  status.textContent = "Deleting card...";
+
+  if (status) {
+    status.textContent = "Deleting card...";
+  }
 
   try {
     const response = await fetch(`/api/cards/${cardId}`, {
       method: "DELETE",
+      credentials: "same-origin",
     });
 
     if (!response.ok) {
@@ -91,187 +54,329 @@ document.addEventListener("submit", async (event) => {
 
     row.remove();
 
-    const remainingCards = document.querySelectorAll(
-      "#cards tbody tr"
-    );
+    const table = document.querySelector("#cards");
+    const remaining = table?.querySelectorAll("tbody tr").length ?? 0;
 
-    if (remainingCards.length === 0) {
+    if (remaining === 0 && table) {
       const message = document.createElement("p");
       message.id = "no-cards";
       message.textContent = "This deck has no cards yet.";
 
-      document.querySelector("#cards").after(message);
+      table.after(message);
     }
 
-    status.textContent = "Card deleted successfully.";
+    if (status) {
+      status.textContent = "Card deleted successfully.";
+    }
   } catch (error) {
-    status.textContent = `Could not delete card: ${error.message}`;
+    if (status) {
+      status.textContent = `Could not delete card: ${error.message}`;
+    }
+
     button.disabled = false;
   }
 });
 
-
-// ====================================
-// STUDY PAGE: flashcards, one at a time
-// ====================================
+// Study page
 const studyPage = document.querySelector("#study");
 
 if (studyPage) {
   const deckId = studyPage.dataset.deckId;
-  const studyTitle = document.querySelector("#study-title");
-  const studyStatus = document.querySelector("#study-status");
-  const studyArea = document.querySelector("#study-area");
-  const position = document.querySelector("#study-position");
-  const cardButton = document.querySelector("#study-card");
-  const prevButton = document.querySelector("#study-prev");
-  const nextButton = document.querySelector("#study-next");
-  const shuffleButton = document.querySelector("#study-shuffle");
-  const progress = document.querySelector("#study-progress");
-  const score = document.querySelector("#study-score");
-  const gotButton = document.querySelector("#study-got");
-  const missedButton = document.querySelector("#study-missed");
-  const resultsArea = document.querySelector("#study-results");
-  const resultsHeading = document.querySelector("#results-heading");
-  const resultsScore = document.querySelector("#results-score");
-  const reviewHeading = document.querySelector("#results-review-heading");
-  const reviewList = document.querySelector("#results-review");
-  const reviewButton = document.querySelector("#study-review");
-  const restartButton = document.querySelector("#study-restart");
 
-  // ---------- STATE: everything the page depends on ----------
-  const study = createStore({
-    status: "loading", // "loading", "error", "empty" or "ready"
-    error: "",         // what went wrong, when status is "error"
-    title: "",         // the deck's title, once it's loaded
+  const el = {
+    title: document.querySelector("#study-title"),
+    status: document.querySelector("#study-status"),
+    area: document.querySelector("#study-area"),
+    position: document.querySelector("#study-position"),
+    card: document.querySelector("#study-card"),
+    prev: document.querySelector("#study-prev"),
+    next: document.querySelector("#study-next"),
+    shuffle: document.querySelector("#study-shuffle"),
+    progress: document.querySelector("#study-progress"),
+    score: document.querySelector("#study-score"),
+    got: document.querySelector("#study-got"),
+    missed: document.querySelector("#study-missed"),
+    results: document.querySelector("#study-results"),
+    resultsHeading: document.querySelector("#results-heading"),
+    resultsScore: document.querySelector("#results-score"),
+    reviewHeading: document.querySelector("#results-review-heading"),
+    reviewList: document.querySelector("#results-review"),
+    review: document.querySelector("#study-review"),
+    restart: document.querySelector("#study-restart"),
+  };
+
+  const state = {
+    status: "loading",
+    error: "",
+    title: "",
     cards: [],
+    originalCards: [],
     current: 0,
     showingBack: false,
-    results: {},       // card id -> "got" or "missed", for this round
-  });
+    results: {},
+    reviewMode: false,
+  };
 
-  // ---------- RENDER: each one draws its part of the page from state ----------
-  function renderHeader(state) {
-    const title = state.title === "" ? "Study" : `Study: ${state.title}`;
-    studyTitle.textContent = title;
-    document.title = `${title} · Flashcards`;
-    studyStatus.textContent = statusMessage(state);
-    studyArea.hidden = state.status !== "ready";
+  function setStatus(status, error = "") {
+    state.status = status;
+    state.error = error;
+    render();
   }
 
-  function statusMessage(state) {
-    if (state.status === "loading") {
-      return "Loading…";
-    }
-    if (state.status === "empty") {
-      return "This deck has no cards yet.";
-    }
-    if (state.status === "error") {
-      return `Couldn't load this deck: ${state.error}`;
-    }
-    return "";
-  }
-
-  function renderCard(state) {
-    if (state.status !== "ready") {
-      return; // no card to show
-    }
+  function render() {
+    const ready = state.status === "ready";
     const card = state.cards[state.current];
-    cardButton.textContent = state.showingBack ? card.back : card.front; // text, never HTML
-    cardButton.dataset.side = state.showingBack ? "back" : "front";     // for the CSS
-    position.textContent = `Card ${state.current + 1} of ${state.cards.length}`;
-    prevButton.disabled = state.current === 0;
-    nextButton.disabled = state.current === state.cards.length - 1;
-    gotButton.disabled = !state.showingBack;    // look at the answer first
-    missedButton.disabled = !state.showingBack;
+
+    el.title.textContent = state.title
+      ? `Study: ${state.title}`
+      : "Study";
+
+    document.title = `${el.title.textContent} · Flashcards`;
+
+    el.status.textContent =
+      state.status === "loading" ? "Loading..." :
+      state.status === "error" ? `Couldn't load this deck: ${state.error}` :
+      state.status === "empty" ? "This deck has no cards yet." : "";
+
+    el.area.hidden = !ready;
+    el.results.hidden = state.status !== "complete";
+
+    if (!ready || !card) return;
+
+    const known = Object.values(state.results)
+      .filter(result => result === "got").length;
+
+    const missed = Object.values(state.results)
+      .filter(result => result === "missed").length;
+
+    el.score.textContent = `Known: ${known} · Missed: ${missed}`;
+
+    el.card.textContent = state.showingBack
+      ? card.back
+      : card.front;
+
+    el.card.dataset.side = state.showingBack ? "back" : "front";
+
+    el.position.textContent =
+      `Card ${state.current + 1} of ${state.cards.length}`;
+
+    el.prev.disabled = state.current === 0;
+    el.next.disabled = state.current === state.cards.length - 1;
+
+    el.got.disabled = !state.showingBack;
+    el.missed.disabled = !state.showingBack;
+
+    renderProgress();
   }
 
-  function renderProgress(state) {
-    if (state.status !== "ready") {
-      return;
-    }
-    // 1. Make the dots, only when the number of cards has changed
-    if (progress.children.length !== state.cards.length) {
-      const items = state.cards.map((card, index) => {
-        const dot = document.createElement("button");
-        dot.type = "button";
-        dot.addEventListener("click", () => goTo(index));
+  function renderProgress() {
+    const cards = state.cards;
 
+    if (el.progress.children.length !== cards.length) {
+      el.progress.replaceChildren();
+
+      cards.forEach((card, index) => {
         const item = document.createElement("li");
-        item.append(dot);
-        return item;
+        const button = document.createElement("button");
+
+        button.type = "button";
+        button.addEventListener("click", () => goTo(index));
+
+        item.append(button);
+        el.progress.append(item);
       });
-      progress.replaceChildren(...items);
     }
 
-    // 2. Update the dots that are already there
-    const dots = progress.querySelectorAll("button");
-    dots.forEach((dot, index) => {
-      const result = state.results[state.cards[index].id]; // "got", "missed" or undefined
-      dot.dataset.state = index < state.current ? "past" : "ahead";
-      dot.dataset.result = result ?? "none";
-      const label = result ? `Card ${index + 1}, ${result}` : `Card ${index + 1}`;
-      dot.setAttribute("aria-label", label);
+    el.progress.querySelectorAll("button").forEach((button, index) => {
+      const card = cards[index];
+      const result = state.results[card.id];
+
+      button.dataset.state = index < state.current ? "past" : "ahead";
+      button.dataset.result = result ?? "none";
+
+      button.setAttribute(
+        "aria-label",
+        result
+          ? `Card ${index + 1}, ${result}`
+          : `Card ${index + 1}`
+      );
+
       if (index === state.current) {
-        dot.setAttribute("aria-current", "step");
+        button.setAttribute("aria-current", "step");
       } else {
-        dot.removeAttribute("aria-current");
+        button.removeAttribute("aria-current");
       }
     });
   }
 
-  study.subscribe(renderHeader);
-  study.subscribe(renderCard);
-  study.subscribe(renderProgress);
-
-  // ---------- EVENTS: change state, and the subscribers do the rest ----------
   function goTo(index) {
-    study.set({ current: index, showingBack: false }); // a new card starts on its front
+    if (index < 0 || index >= state.cards.length) return;
+
+    state.current = index;
+    state.showingBack = false;
+
+    render();
+  }
+
+  function finishRound() {
+    const known = Object.values(state.results)
+      .filter(result => result === "got").length;
+
+    const missed = Object.values(state.results)
+      .filter(result => result === "missed").length;
+
+    const missedCards = state.cards.filter(
+      card => state.results[card.id] === "missed"
+    );
+
+    state.status = "complete";
+    render();
+
+    el.resultsScore.textContent =
+      `You knew ${known} and missed ${missed} out of ${state.cards.length} cards.`;
+
+    el.reviewList.replaceChildren();
+
+    missedCards.forEach(card => {
+      const item = document.createElement("li");
+      item.textContent = `${card.front} — ${card.back}`;
+      el.reviewList.append(item);
+    });
+
+    el.reviewHeading.hidden = missedCards.length === 0;
+    el.reviewList.hidden = missedCards.length === 0;
+    el.review.disabled = missedCards.length === 0;
+
+    el.resultsHeading.focus();
   }
 
   function grade(result) {
-    const state = study.get();
     const card = state.cards[state.current];
-    const isLast = state.current === state.cards.length - 1;
 
-    study.set({
-      results: { ...state.results, [card.id]: result },
-      current: isLast ? state.current : state.current + 1,
-      showingBack: false,
-    });
+    if (!card) return;
+
+    state.results[card.id] = result;
+
+    // Find the next card that has not been graded.
+    const nextIndex = state.cards.findIndex(
+      (candidate, index) =>
+        index > state.current && !state.results[candidate.id]
+    );
+
+    if (nextIndex !== -1) {
+      goTo(nextIndex);
+      return;
+    }
+
+    // Check whether any card remains ungraded.
+    const ungradedIndex = state.cards.findIndex(
+      candidate => !state.results[candidate.id]
+    );
+
+    if (ungradedIndex !== -1) {
+      goTo(ungradedIndex);
+      return;
+    }
+
+    finishRound();
   }
 
-  cardButton.addEventListener("click", () => {
-    study.set({ showingBack: !study.get().showingBack });
+  function startCards(cards, reviewMode = false) {
+    state.cards = [...cards];
+    state.results = {};
+    state.current = 0;
+    state.showingBack = false;
+    state.reviewMode = reviewMode;
+
+    if (cards.length === 0) {
+      setStatus("empty");
+      return;
+    }
+
+    setStatus("ready");
+  }
+
+  // Flip the card.
+  el.card.addEventListener("click", () => {
+    if (state.status !== "ready") return;
+
+    state.showingBack = !state.showingBack;
+    render();
   });
-  prevButton.addEventListener("click", () => goTo(study.get().current - 1));
-  nextButton.addEventListener("click", () => goTo(study.get().current + 1));
-  shuffleButton.addEventListener("click", () => {
-    study.set({ cards: shuffled(study.get().cards), current: 0, showingBack: false });
+
+  // Navigation.
+  el.prev.addEventListener("click", () => {
+    goTo(state.current - 1);
   });
-  gotButton.addEventListener("click", () => grade("got"));
-  missedButton.addEventListener("click", () => grade("missed"));
+
+  el.next.addEventListener("click", () => {
+    goTo(state.current + 1);
+  });
+
+  // Shuffle cards.
+  el.shuffle.addEventListener("click", () => {
+    state.cards = shuffled(state.cards);
+    state.current = 0;
+    state.showingBack = false;
+
+    render();
+  });
+
+  // Grade cards.
+  el.got.addEventListener("click", () => grade("got"));
+  el.missed.addEventListener("click", () => grade("missed"));
+
+  // Review missed cards.
+  el.review.addEventListener("click", () => {
+    const missedCards = state.cards.filter(
+      card => state.results[card.id] === "missed"
+    );
+
+    startCards(missedCards, true);
+  });
+
+  // Restart the original deck.
+  el.restart.addEventListener("click", () => {
+    startCards(shuffled(state.originalCards), false);
+  });
 
   async function loadStudy() {
+    if (!deckId) {
+      setStatus("error", "Missing deck ID in the study page.");
+      return;
+    }
+
     try {
       const [deckResponse, cardsResponse] = await Promise.all([
-        fetch(`/api/decks/${deckId}`),
-        fetch(`/api/decks/${deckId}/cards`),
+        fetch(`/api/decks/${deckId}`, {
+          credentials: "same-origin",
+        }),
+        fetch(`/api/decks/${deckId}/cards`, {
+          credentials: "same-origin",
+        }),
       ]);
+
       if (!deckResponse.ok) {
         throw new Error(await problem(deckResponse));
       }
+
       if (!cardsResponse.ok) {
         throw new Error(await problem(cardsResponse));
       }
+
       const deck = await deckResponse.json();
       const cards = await cardsResponse.json();
-      study.set({
-        title: deck.title,
-        cards,
-        status: cards.length === 0 ? "empty" : "ready",
-      });
+
+      if (!Array.isArray(cards)) {
+        throw new Error("Invalid card data received from the server.");
+      }
+
+      state.title = deck.title;
+      state.originalCards = [...cards];
+
+      startCards(cards);
     } catch (error) {
-      study.set({ status: "error", error: error.message });
+      setStatus("error", error.message);
     }
   }
 

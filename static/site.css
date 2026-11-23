@@ -3,7 +3,7 @@
    ==================================== */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
   /* colors */
   --color-bg: #f6f5fa;
@@ -81,6 +81,8 @@
     --color-on-accent: #15131c;
     --color-error: #ff8a80;
     --shadow: none;
+
+    color-scheme: dark;
   }
 }
 
@@ -117,6 +119,7 @@ main {
   max-width: var(--width-page);
   margin: 0 auto;
   padding: var(--space-5) var(--gutter);
+  padding-bottom: calc(var(--space-6) + 5rem);
 }
 
 footer {
@@ -425,7 +428,7 @@ form.delete-card {
   border-color: var(--color-error);
 }
 
-.study-results {
+#study-results {
   max-width: var(--width-study);
   margin: 0 auto;
 }
@@ -605,3 +608,8 @@ form.delete-card {
   }
 }
 
+
+/* Respect the HTML hidden attribute */
+[hidden] {
+  display: none !important;
+}

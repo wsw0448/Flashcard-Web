@@ -4,9 +4,9 @@
 <section>
     <h2>Decks</h2>
 
-    <p>
-        <a href="/decks/new">+ New deck</a>
-    </p>
+    {% if request.state.user %}
+        <p><a href="/decks/new">+ New deck</a></p>
+    {% endif %}
 
     {% if decks %}
         <ul class="deck-list">

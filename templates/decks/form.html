@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }} · Flashcards{% endblock %}
+{% block content %}
+<section>
+  <h2>{{ heading }}</h2>
+
+  <form method="post" action="{{ action }}">
+    <p>
+      <label for="title">Deck title</label>
+      <input type="text" id="title" name="title"
+             value="{{ values.title | default('', true) }}"
+             maxlength="100" required />
+      {% if errors.title %}<p class="error">{{ errors.title }}</p>{% endif %}
+    </p>
+
+    <p>
+      <label for="tags">Tags (comma-separated)</label>
+      <input type="text" id="tags" name="tags"
+             value="{{ values.tags | default('', true) }}"
+             placeholder="python, programming, study" />
+    </p>
+
+    <button type="submit">Create deck</button>
+    <a href="/decks">Cancel</a>
+  </form>
+</section>
+{% endblock %}

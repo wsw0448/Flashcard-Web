@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Register · Flashcards{% endblock %}
+{% block content %}
+<section>
+  <h2>Create an account</h2>
+
+  <form method="post" action="/register">
+    <p>
+      <label for="username">Username</label>
+      <input type="text" id="username" name="username"
+             value="{{ values.username | default('', true) }}"
+             minlength="3" maxlength="32" required />
+      {% if errors.username %}<p class="error">{{ errors.username }}</p>{% endif %}
+    </p>
+
+    <p>
+      <label for="email">Email</label>
+      <input type="email" id="email" name="email"
+             value="{{ values.email | default('', true) }}"
+             required />
+      {% if errors.email %}<p class="error">{{ errors.email }}</p>{% endif %}
+    </p>
+
+    <p>
+      <label for="password">Password</label>
+      <input type="password" id="password" name="password"
+             minlength="8" maxlength="128"
+             autocomplete="new-password" required />
+      {% if errors.password %}<p class="error">{{ errors.password }}</p>{% endif %}
+    </p>
+
+    <button type="submit">Register</button>
+    <a href="/login">Already have an account? Log in</a>
+  </form>
+</section>
+{% endblock %}

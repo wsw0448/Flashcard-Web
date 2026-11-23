@@ -54,6 +54,7 @@ class DeckTagLink(SQLModel, table=True):
 class Deck(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     title: str
+    description: Optional[str] = Field(default=None, max_length=500)
 
     is_public: bool = Field(
         default=False,
@@ -131,11 +132,15 @@ class Card(SQLModel, table=True):
     )
 
 
+
 class UserSession(SQLModel, table=True):
+    __tablename__ = "user_session"
+
     id: Optional[int] = Field(default=None, primary_key=True)
     token: str = Field(unique=True, index=True)
     user_id: int = Field(foreign_key="user.id", ondelete="CASCADE")
     expires_at: datetime
+
 
 
 class UserForm(BaseModel):
@@ -150,9 +155,20 @@ class RegisterForm(UserForm):
 
 
 class CardForm(BaseModel):
-   """Validates card input from the HTML form. Not a database table.""" 
-   front: str = PydanticField(min_length=1)
-   back: str = PydanticField(min_length=1)
+    """Validates card input from the HTML form. Not a database table."""
+
+    front: str = PydanticField(min_length=1)
+    back: str = PydanticField(min_length=1)
+
+    @field_validator("front", "back")
+    @classmethod
+    def validate_text(cls, value: str) -> str:
+        value = value.strip()
+
+        if not value:
+            raise ValueError("This field is required")
+
+        return value
 
 
 class UserPublic(BaseModel):
@@ -179,6 +195,6 @@ class DeckUpdate(BaseModel):
 class DeckRead(BaseModel):
     id: int
     title: str
-    description: Optional[str]
+    description: Optional[str] = None
     is_public: bool
     user_id: int

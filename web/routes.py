@@ -1,85 +1,61 @@
+from datetime import datetime
+import secrets
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
+from pwdlib import PasswordHash
 from pydantic import ValidationError
 from sqlmodel import Session, select
 
 from database import get_session
-from models import User, UserForm, Deck, Tag, Card, CardForm
-from auth import COOKIE_SECURE, SESSION_COOKIE, SESSION_LENGTH, get_current_user, require_user, get_owned_deck
+from models import (User, UserForm, RegisterForm, UserSession, Deck, DeckForm, DeckTagLink, Tag, Card, CardForm,)
+from auth import (COOKIE_SECURE, SESSION_COOKIE, SESSION_LENGTH, get_current_user, require_user, get_visible_deck, get_owned_deck, same_origin,)
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
 templates = Jinja2Templates(directory="templates")
+password_hash = PasswordHash.recommended()
 
 
-@router.get("/")
-def read_root(request: Request):
-    return templates.TemplateResponse(
-        request=request,
-        name="index.html",
-        context={"title": "Flashcard App"},
-    )
+# Helpers
 
+def verify_form_origin(request: Request):
+    """Reject unsafe form submissions from another origin."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return
 
-@router.get("/users")
-def users_page(
-    request: Request,
-    session: Session = Depends(get_session),
-):
-    users = session.exec(select(User)).all()
-
-    return templates.TemplateResponse(
-        request=request,
-        name="users/list.html",
-        context={
-            "users": users,
-            "active": "users",
-        },
-    )
-
-
-@router.get("/users/new")
-def new_user_form(request: Request):
-    return templates.TemplateResponse(
-        request=request,
-        name="users/form.html",
-        context={
-            "heading": "New user",
-            "action": "/users",
-            "values": {},
-            "errors": {},
-            "active": "users",
-        },
-    )
+    if not same_origin(request):
+        raise HTTPException(
+            status_code=403,
+            detail="Request came from another origin",
+        )
 
 
 def collect_errors(exc: ValidationError) -> dict:
-    """Turn a Pydantic ValidationError into {field_name: message}."""
-    return {err["loc"][0]: err["msg"] for err in exc.errors()}
+    return {
+        err["loc"][0]: err["msg"]
+        for err in exc.errors()
+    }
 
-
-# Tags
 
 def parse_tags(raw: str) -> list[str]:
-    """'python, web , python' -> ['python', 'web']"""
+    """Convert comma-separated tags into unique names."""
     names = []
     seen = set()
 
     for chunk in raw.split(","):
         name = chunk.strip()
+        key = name.lower()
 
-        if not name or name.lower() in seen:
-            continue
-
-        seen.add(name.lower())
-        names.append(name)
+        if name and key not in seen:
+            names.append(name)
+            seen.add(key)
 
     return names
 
 
 def resolve_tags(names: list[str], session: Session) -> list[Tag]:
-    """Look each name up, creating the Tag only when it's new."""
     tags = []
 
     for name in names:
@@ -87,19 +63,78 @@ def resolve_tags(names: list[str], session: Session) -> list[Tag]:
             select(Tag).where(Tag.name == name)
         ).first()
 
-        if not tag:
+        if tag is None:
             tag = Tag(name=name)
+            session.add(tag)
+            session.flush()
 
         tags.append(tag)
 
     return tags
 
 
-@router.post("/users")
-def create_user_page(
+def create_login_response(user: User, session: Session):
+    token = secrets.token_urlsafe(32)
+
+    login = UserSession(
+        token=token,
+        user_id=user.id,
+        expires_at=datetime.now() + SESSION_LENGTH,
+    )
+
+    session.add(login)
+    session.commit()
+
+    response = RedirectResponse(
+        url="/decks",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+    response.set_cookie(
+        key=SESSION_COOKIE,
+        value=token,
+        max_age=int(SESSION_LENGTH.total_seconds()),
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="lax",
+        path="/",
+    )
+
+    return response
+
+
+# Home
+
+@router.get("/")
+def read_root(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="index.html",
+        context={"title": "Flashcard App", "active": "home"},
+    )
+
+
+# Authentication
+
+@router.get("/register")
+def register_form(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="auth/register.html",
+        context={
+            "values": {},
+            "errors": {},
+            "active": "register",
+        },
+    )
+
+
+@router.post("/register", dependencies=[Depends(verify_form_origin)])
+def register(
     request: Request,
     username: str = Form(""),
     email: str = Form(""),
+    password: str = Form(""),
     session: Session = Depends(get_session),
 ):
     values = {
@@ -108,78 +143,170 @@ def create_user_page(
     }
 
     try:
-        form = UserForm(**values)
-
+        form = RegisterForm(
+            **values,
+            password=password,
+        )
     except ValidationError as exc:
         return templates.TemplateResponse(
             request=request,
-            name="users/form.html",
+            name="auth/register.html",
             context={
-                "heading": "New user",
-                "action": "/users",
                 "values": values,
                 "errors": collect_errors(exc),
-                "active": "users",
+                "active": "register",
             },
             status_code=400,
         )
 
-    taken = session.exec(
-        select(User).where(User.email == form.email)
+    existing = session.exec(
+        select(User).where(User.email == str(form.email))
     ).first()
 
-    if taken:
+    if existing:
         return templates.TemplateResponse(
             request=request,
-            name="users/form.html",
+            name="auth/register.html",
             context={
-                "heading": "New user",
-                "action": "/users",
                 "values": values,
                 "errors": {
                     "email": "That email is already registered."
                 },
-                "active": "users",
+                "active": "register",
             },
             status_code=400,
         )
 
-    session.add(
-        User(
-            username=form.username,
-            email=form.email,
-        )
+    user = User(
+        username=form.username,
+        email=str(form.email),
+        password_hash=password_hash.hash(form.password),
     )
+
+    session.add(user)
     session.commit()
+    session.refresh(user)
 
     return RedirectResponse(
-        url="/users",
+        url="/login",
         status_code=status.HTTP_303_SEE_OTHER,
     )
 
 
-# Edit User
+@router.get("/login")
+def login_form(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="auth/login.html",
+        context={
+            "values": {},
+            "error": None,
+            "active": "login",
+        },
+    )
+
+
+@router.post("/login", dependencies=[Depends(verify_form_origin)])
+def login(
+    request: Request,
+    email: str = Form(""),
+    password: str = Form(""),
+    session: Session = Depends(get_session),
+):
+    email = email.strip()
+
+    user = session.exec(
+        select(User).where(User.email == email)
+    ).first()
+
+    if (
+        user is None
+        or user.password_hash is None
+        or not password_hash.verify(password, user.password_hash)
+    ):
+        return templates.TemplateResponse(
+            request=request,
+            name="auth/login.html",
+            context={
+                "values": {"email": email},
+                "error": "Invalid email or password.",
+                "active": "login",
+            },
+            status_code=400,
+        )
+
+    return create_login_response(user, session)
+
+
+@router.post("/logout", dependencies=[Depends(verify_form_origin)])
+def logout(
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    token = request.cookies.get(SESSION_COOKIE)
+
+    if token:
+        login = session.exec(
+            select(UserSession).where(UserSession.token == token)
+        ).first()
+
+        if login:
+            session.delete(login)
+            session.commit()
+
+    response = RedirectResponse(
+        url="/",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+    response.delete_cookie(
+        key=SESSION_COOKIE,
+        path="/",
+    )
+
+    return response
+
+
+# Users
+
+@router.get("/users")
+def users_page(
+    request: Request,
+    user: User = Depends(require_user),
+):
+    return templates.TemplateResponse(
+        request=request,
+        name="users/list.html",
+        context={
+            "users": [user],
+            "active": "users",
+        },
+    )
+
+
+@router.get("/users/new")
+def new_user_form():
+    return RedirectResponse(
+        url="/register",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
 
 @router.get("/users/{user_id}/edit")
 def edit_user_form(
     user_id: int,
     request: Request,
-    session: Session = Depends(get_session),
+    user: User = Depends(require_user),
 ):
-    user = session.get(User, user_id)
-
-    if not user:
-        raise HTTPException(
-            status_code=404,
-            detail="User not found",
-        )
+    if user.id != user_id:
+        raise HTTPException(status_code=403, detail="Not your account")
 
     return templates.TemplateResponse(
         request=request,
         name="users/form.html",
         context={
-            "heading": f"Edit {user.username}",
-            "action": f"/users/{user.id}/edit",
+            "heading": "Edit your account",
+            "action": f"/users/{user_id}/edit",
             "values": {
                 "username": user.username,
                 "email": user.email,
@@ -190,50 +317,65 @@ def edit_user_form(
     )
 
 
-@router.post("/users/{user_id}/edit")
+@router.post(
+    "/users/{user_id}/edit",
+    dependencies=[Depends(verify_form_origin)],
+)
 def update_user_page(
     user_id: int,
     request: Request,
     username: str = Form(""),
     email: str = Form(""),
+    user: User = Depends(require_user),
     session: Session = Depends(get_session),
 ):
-    user = session.get(User, user_id)
-
-    if not user:
-        raise HTTPException(
-            status_code=404,
-            detail="User not found",
-        )
+    if user.id != user_id:
+        raise HTTPException(status_code=403, detail="Not your account")
 
     values = {
         "username": username.strip(),
         "email": email.strip(),
     }
 
-    ctx = {
-        "heading": f"Edit {user.username}",
-        "action": f"/users/{user_id}/edit",
-        "values": values,
-        "active": "users",
-    }
-
     try:
         form = UserForm(**values)
-
     except ValidationError as exc:
         return templates.TemplateResponse(
             request=request,
             name="users/form.html",
             context={
-                **ctx,
+                "heading": "Edit your account",
+                "action": f"/users/{user_id}/edit",
+                "values": values,
                 "errors": collect_errors(exc),
+                "active": "users",
+            },
+            status_code=400,
+        )
+
+    duplicate = session.exec(
+        select(User).where(
+            User.email == str(form.email),
+            User.id != user.id,
+        )
+    ).first()
+
+    if duplicate:
+        return templates.TemplateResponse(
+            request=request,
+            name="users/form.html",
+            context={
+                "heading": "Edit your account",
+                "action": f"/users/{user_id}/edit",
+                "values": values,
+                "errors": {"email": "That email is already registered."},
+                "active": "users",
             },
             status_code=400,
         )
 
     user.username = form.username
-    user.email = form.email
+    user.email = str(form.email)
 
     session.add(user)
     session.commit()
@@ -244,163 +386,85 @@ def update_user_page(
     )
 
 
-# Delete User
-
-@router.post("/users/{user_id}/delete")
+@router.post(
+    "/users/{user_id}/delete",
+    dependencies=[Depends(verify_form_origin)],
+)
 def delete_user_page(
     user_id: int,
+    user: User = Depends(require_user),
     session: Session = Depends(get_session),
 ):
-    user = session.get(User, user_id)
+    if user.id != user_id:
+        raise HTTPException(status_code=403, detail="Not your account")
 
-    if not user:
+    owned_decks = session.exec(
+        select(Deck).where(Deck.user_id == user.id)
+    ).all()
+
+    if owned_decks:
         raise HTTPException(
-            status_code=404,
-            detail="User not found",
+            status_code=409,
+            detail="Delete your decks before deleting your account.",
         )
+
+    sessions = session.exec(
+        select(UserSession).where(UserSession.user_id == user.id)
+    ).all()
+
+    for login in sessions:
+        session.delete(login)
 
     session.delete(user)
     session.commit()
 
-    return RedirectResponse(
-        url="/users",
+    response = RedirectResponse(
+        url="/",
         status_code=status.HTTP_303_SEE_OTHER,
     )
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return response
 
 
-
-# Deck List
+# Decks
 
 @router.get("/decks")
 def list_decks_page(
     request: Request,
+    user: User | None = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    decks = session.exec(select(Deck)).all()
+    if user is None:
+        query = select(Deck).where(Deck.is_public == True)
+    else:
+        query = select(Deck).where(
+            (Deck.is_public == True) | (Deck.user_id == user.id)
+        )
+
+    decks = session.exec(query).all()
 
     return templates.TemplateResponse(
         request=request,
         name="decks/list.html",
         context={
-            "decks": [
-                {
-                    "id": deck.id,
-                    "title": deck.title,
-                }
-                for deck in decks
-            ],
+            "decks": decks,
+            "current_user": user,
             "active": "decks",
         },
     )
 
 
-# Deck Detail
-
-@router.get("/decks/{deck_id}")
-def deck_detail_page(
-    deck_id: int,
+@router.get("/decks/new")
+def new_deck_form(
     request: Request,
-    session: Session = Depends(get_session),
+    user: User = Depends(require_user),
 ):
-    deck = session.get(Deck, deck_id)
-
-    if not deck:
-        raise HTTPException(
-            status_code=404,
-            detail="Deck not found",
-        )
-
-    owner = session.get(User, deck.user_id)
-
-    cards = session.exec(
-        select(Card).where(Card.deck_id == deck_id)
-    ).all()
-
     return templates.TemplateResponse(
         request=request,
-        name="decks/detail.html",
+        name="decks/form.html",
         context={
-            "deck": {
-                "id": deck.id,
-                "title": deck.title,
-                "username": owner.username if owner else "(unknown)",
-                "tags": ", ".join(tag.name for tag in deck.tags),
-            },
-            "cards": [
-                {
-                    "id": card.id,
-                    "front": card.front,
-                    "back": card.back,
-                }
-                for card in cards
-            ],
-            "active": "decks",
-        },
-    )
-
-
-
-# Study Page
-
-@router.get("/decks/{deck_id}/study")
-def study_deck_page(
-    deck_id: int,
-    request: Request,
-    session: Session = Depends(get_session),
-):
-    deck = session.get(Deck, deck_id)
-
-    if not deck:
-        raise HTTPException(
-            status_code=404,
-            detail="Deck not found",
-        )
-
-    cards = session.exec(
-        select(Card).where(Card.deck_id == deck_id)
-    ).all()
-
-    return templates.TemplateResponse(
-        request=request,
-        name="decks/study.html",
-        context={
-            "deck": deck,
-            "cards": [
-                {
-                    "id": card.id,
-                    "front": card.front,
-                    "back": card.back,
-                }
-                for card in cards
-            ],
-            "active": "decks",
-        },
-    )
-
-
-
-# Card CRUD
-
-@router.get("/decks/{deck_id}/cards/new")
-def new_card_form(
-    deck_id: int,
-    request: Request,
-    session: Session = Depends(get_session),
-):
-    deck = session.get(Deck, deck_id)
-
-    if not deck:
-        raise HTTPException(
-            status_code=404,
-            detail="Deck not found",
-        )
-
-    return templates.TemplateResponse(
-        request=request,
-        name="cards/form.html",
-        context={
-            "heading": f"New card for {deck.title}",
-            "action": f"/decks/{deck_id}/cards",
+            "heading": "New deck",
+            "action": "/decks",
             "values": {},
             "errors": {},
             "active": "decks",
@@ -408,167 +472,7 @@ def new_card_form(
     )
 
 
-@router.post("/decks/{deck_id}/cards")
-def create_card_page(
-    deck_id: int,
-    request: Request,
-    front: str = Form(""),
-    back: str = Form(""),
-    session: Session = Depends(get_session),
-):
-    deck = session.get(Deck, deck_id)
-
-    if not deck:
-        raise HTTPException(
-            status_code=404,
-            detail="Deck not found",
-        )
-
-    values = {
-        "front": front,
-        "back": back,
-    }
-
-    try:
-        form = CardForm(**values)
-
-    except ValidationError as exc:
-        return templates.TemplateResponse(
-            request=request,
-            name="cards/form.html",
-            context={
-                "heading": f"New card for {deck.title}",
-                "action": f"/decks/{deck_id}/cards",
-                "values": values,
-                "errors": collect_errors(exc),
-                "active": "decks",
-            },
-            status_code=400,
-        )
-
-    card = Card(
-        front=form.front,
-        back=form.back,
-        deck_id=deck_id,
-    )
-
-    session.add(card)
-    session.commit()
-
-    return RedirectResponse(
-        url=f"/decks/{deck_id}",
-        status_code=status.HTTP_303_SEE_OTHER,
-    )
-
-
-@router.get("/cards/{card_id}/edit")
-def edit_card_form(
-    card_id: int,
-    request: Request,
-    session: Session = Depends(get_session),
-):
-    card = session.get(Card, card_id)
-
-    if not card:
-        raise HTTPException(
-            status_code=404,
-            detail="Card not found",
-        )
-
-    return templates.TemplateResponse(
-        request=request,
-        name="cards/form.html",
-        context={
-            "heading": "Edit card",
-            "action": f"/cards/{card_id}/edit",
-            "values": {
-                "front": card.front,
-                "back": card.back,
-            },
-            "errors": {},
-            "active": "decks",
-        },
-    )
-
-
-@router.post("/cards/{card_id}/edit")
-def update_card_page(
-    card_id: int,
-    request: Request,
-    front: str = Form(""),
-    back: str = Form(""),
-    session: Session = Depends(get_session),
-):
-    card = session.get(Card, card_id)
-
-    if not card:
-        raise HTTPException(
-            status_code=404,
-            detail="Card not found",
-        )
-
-    deck_id = card.deck_id
-
-    values = {
-        "front": front,
-        "back": back,
-    }
-
-    try:
-        form = CardForm(**values)
-
-    except ValidationError as exc:
-        return templates.TemplateResponse(
-            request=request,
-            name="cards/form.html",
-            context={
-                "heading": "Edit card",
-                "action": f"/cards/{card_id}/edit",
-                "values": values,
-                "errors": collect_errors(exc),
-                "active": "decks",
-            },
-            status_code=400,
-        )
-
-    card.front = form.front
-    card.back = form.back
-
-    session.add(card)
-    session.commit()
-
-    return RedirectResponse(
-        url=f"/decks/{deck_id}",
-        status_code=status.HTTP_303_SEE_OTHER,
-    )
-
-
-@router.post("/cards/{card_id}/delete")
-def delete_card_page(
-    card_id: int,
-    session: Session = Depends(get_session),
-):
-    card = session.get(Card, card_id)
-
-    if not card:
-        raise HTTPException(
-            status_code=404,
-            detail="Card not found",
-        )
-
-    deck_id = card.deck_id
-
-    session.delete(card)
-    session.commit()
-
-    return RedirectResponse(
-        url=f"/decks/{deck_id}",
-        status_code=status.HTTP_303_SEE_OTHER,
-    )
-
-
-
-@router.post("/decks")
+@router.post("/decks", dependencies=[Depends(verify_form_origin)])
 def create_deck_page(
     request: Request,
     title: str = Form(""),
@@ -605,25 +509,7 @@ def create_deck_page(
         user_id=user.id,
     )
 
-    tag_names = list(
-        dict.fromkeys(
-            name.strip()
-            for name in tags.split(",")
-            if name.strip()
-        )
-    )
-
-    for name in tag_names:
-        tag = session.exec(
-            select(Tag).where(Tag.name == name)
-        ).first()
-
-        if not tag:
-            tag = Tag(name=name)
-            session.add(tag)
-            session.flush()
-
-        deck.tags.append(tag)
+    deck.tags = resolve_tags(parse_tags(tags), session)
 
     session.add(deck)
     session.commit()
@@ -631,5 +517,243 @@ def create_deck_page(
 
     return RedirectResponse(
         url=f"/decks/{deck.id}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.get("/decks/{deck_id}")
+def deck_detail_page(
+    deck_id: int,
+    request: Request,
+    user: User | None = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    deck = get_visible_deck(deck_id, user, session)
+    owner = session.get(User, deck.user_id)
+
+    cards = session.exec(
+        select(Card).where(Card.deck_id == deck_id)
+    ).all()
+
+    is_owner = user is not None and user.id == deck.user_id
+
+    return templates.TemplateResponse(
+        request=request,
+        name="decks/detail.html",
+        context={
+            "deck": {
+                "id": deck.id,
+                "title": deck.title,
+                "description": deck.description,
+                "username": owner.username if owner else "(unknown)",
+                "tags": ", ".join(tag.name for tag in deck.tags),
+            },
+            "cards": cards,
+            "is_owner": is_owner,
+            "active": "decks",
+        },
+    )
+
+
+# Study
+
+@router.get("/decks/{deck_id}/study")
+def study_deck_page(
+    deck_id: int,
+    request: Request,
+    user: User | None = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    deck = get_visible_deck(deck_id, user, session)
+
+    cards = session.exec(
+        select(Card).where(Card.deck_id == deck_id)
+    ).all()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="decks/study.html",
+        context={
+            "deck": deck,
+            "deck_id": deck.id,
+            "cards": cards,
+            "active": "decks",
+        },
+    )
+
+
+# Cards
+
+@router.get("/decks/{deck_id}/cards/new")
+def new_card_form(
+    deck_id: int,
+    request: Request,
+    user: User = Depends(require_user),
+    session: Session = Depends(get_session),
+):
+    deck = get_owned_deck(deck_id, user, session)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="cards/form.html",
+        context={
+            "heading": f"New card for {deck.title}",
+            "action": f"/decks/{deck_id}/cards",
+            "values": {},
+            "errors": {},
+            "active": "decks",
+        },
+    )
+
+
+@router.post(
+    "/decks/{deck_id}/cards",
+    dependencies=[Depends(verify_form_origin)],
+)
+def create_card_page(
+    deck_id: int,
+    request: Request,
+    front: str = Form(""),
+    back: str = Form(""),
+    user: User = Depends(require_user),
+    session: Session = Depends(get_session),
+):
+    deck = get_owned_deck(deck_id, user, session)
+
+    values = {"front": front, "back": back}
+
+    try:
+        form = CardForm(**values)
+    except ValidationError as exc:
+        return templates.TemplateResponse(
+            request=request,
+            name="cards/form.html",
+            context={
+                "heading": f"New card for {deck.title}",
+                "action": f"/decks/{deck_id}/cards",
+                "values": values,
+                "errors": collect_errors(exc),
+                "active": "decks",
+            },
+            status_code=400,
+        )
+
+    card = Card(
+        front=form.front,
+        back=form.back,
+        deck_id=deck_id,
+    )
+
+    session.add(card)
+    session.commit()
+
+    return RedirectResponse(
+        url=f"/decks/{deck_id}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.get("/cards/{card_id}/edit")
+def edit_card_form(
+    card_id: int,
+    request: Request,
+    user: User = Depends(require_user),
+    session: Session = Depends(get_session),
+):
+    card = session.get(Card, card_id)
+
+    if card is None:
+        raise HTTPException(status_code=404, detail="Card not found")
+
+    get_owned_deck(card.deck_id, user, session)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="cards/form.html",
+        context={
+            "heading": "Edit card",
+            "action": f"/cards/{card_id}/edit",
+            "values": {
+                "front": card.front,
+                "back": card.back,
+            },
+            "errors": {},
+            "active": "decks",
+        },
+    )
+
+
+@router.post(
+    "/cards/{card_id}/edit",
+    dependencies=[Depends(verify_form_origin)],
+)
+def update_card_page(
+    card_id: int,
+    request: Request,
+    front: str = Form(""),
+    back: str = Form(""),
+    user: User = Depends(require_user),
+    session: Session = Depends(get_session),
+):
+    card = session.get(Card, card_id)
+
+    if card is None:
+        raise HTTPException(status_code=404, detail="Card not found")
+
+    get_owned_deck(card.deck_id, user, session)
+    deck_id = card.deck_id
+
+    values = {"front": front, "back": back}
+
+    try:
+        form = CardForm(**values)
+    except ValidationError as exc:
+        return templates.TemplateResponse(
+            request=request,
+            name="cards/form.html",
+            context={
+                "heading": "Edit card",
+                "action": f"/cards/{card_id}/edit",
+                "values": values,
+                "errors": collect_errors(exc),
+                "active": "decks",
+            },
+            status_code=400,
+        )
+
+    card.front = form.front
+    card.back = form.back
+
+    session.add(card)
+    session.commit()
+
+    return RedirectResponse(
+        url=f"/decks/{deck_id}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.post(
+    "/cards/{card_id}/delete",
+    dependencies=[Depends(verify_form_origin)],
+)
+def delete_card_page(
+    card_id: int,
+    user: User = Depends(require_user),
+    session: Session = Depends(get_session),
+):
+    card = session.get(Card, card_id)
+
+    if card is None:
+        raise HTTPException(status_code=404, detail="Card not found")
+
+    deck_id = card.deck_id
+    get_owned_deck(deck_id, user, session)
+
+    session.delete(card)
+    session.commit()
+
+    return RedirectResponse(
+        url=f"/decks/{deck_id}",
         status_code=status.HTTP_303_SEE_OTHER,
     )

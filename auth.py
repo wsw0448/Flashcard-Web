@@ -7,6 +7,7 @@ from sqlmodel import Session, select
 from database import get_session
 from models import User, UserSession, Deck
 
+from urllib.parse import urlparse
 
 SESSION_COOKIE = "session_token"
 SESSION_LENGTH = timedelta(days=7)
@@ -26,7 +27,12 @@ def get_current_user(
         select(UserSession).where(UserSession.token == token)
     ).first()
 
-    if login is None or login.expires_at < datetime.now():
+    if login is None:
+        return None
+
+    if login.expires_at < datetime.now():
+        session.delete(login)
+        session.commit()
         return None
 
     user = session.get(User, login.user_id)
@@ -102,6 +108,28 @@ def is_json(request: Request) -> bool:
     """True when Content-Type says JSON."""
     media_type = request.headers.get("content-type", "").split(";")[0]
     return media_type.strip().lower() == "application/json"
+
+
+def same_origin(request: Request) -> bool:
+    """Check whether an unsafe request came from this same origin."""
+    origin = request.headers.get("origin")
+
+    if origin:
+        parsed = urlparse(origin)
+        return (
+            parsed.scheme == request.url.scheme
+            and parsed.netloc == request.url.netloc
+        )
+
+    referer = request.headers.get("referer")
+    if referer:
+        parsed = urlparse(referer)
+        return (
+            parsed.scheme == request.url.scheme
+            and parsed.netloc == request.url.netloc
+        )
+
+    return False
 
 
 def verify_api_csrf(request: Request):

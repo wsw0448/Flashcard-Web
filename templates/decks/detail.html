@@ -8,15 +8,13 @@
 <p>Owner: {{ deck.username }}</p>
 <p>Tags: {{ deck.tags }}</p>
 
-<p>
-  <a href="/decks/{{ deck.id }}/cards/new">Add a card</a>
-</p>
 
-<p>
-  <a href="/decks/{{ deck.id }}/study" class="button-link">
-    Study this deck
-  </a>
-</p>
+{% if is_owner %}
+<p><a href="/decks/{{ deck.id }}/cards/new">Add a card</a></p>
+{% endif %}
+
+<p><a href="/decks/{{ deck.id }}/study" class="button-link">Study this deck</a></p>
+
 
 <h3>Cards</h3>
 
@@ -37,11 +35,14 @@
       <td>{{ card.front }}</td>
       <td>{{ card.back }}</td>
       <td>
-        <a href="/cards/{{ card.id }}/edit" class="button-link">Edit</a>
-
-        <form class="delete-card" data-card-id="{{ card.id }}">
-          <button type="submit">Delete</button>
-        </form>
+  	{% if is_owner %}
+    	<a href="/cards/{{ card.id }}/edit" class="button-link">Edit</a>
+    	<form class="delete-card" data-card-id="{{ card.id }}">
+      	<button type="submit">Delete</button>
+    	</form>
+  	{% else %}
+    	  View only
+  	{% endif %}
       </td>
     </tr>
     {% endfor %}
