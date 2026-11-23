@@ -10,6 +10,10 @@ export const conn = $state({
   question: null,
   scores: {},
   result: "",
+
+  roundOver: false,
+  finalRankings: [],
+
 });
 
 let socket = null;
@@ -56,6 +60,9 @@ export function connect(name) {
       conn.result = "";
     } else if (message.type === "scores") {
       conn.scores = message.scores;
+    } else if (message.type === "round_over") {
+      conn.finalRankings = message.rankings;
+      conn.roundOver = true;
     } else if (message.type === "result") {
       conn.result = message.correct ? "correct" : "wrong";
     } else if (message.type === "chat") {
@@ -101,4 +108,7 @@ export function disconnect() {
   conn.question = null;
   conn.scores = {};
   conn.result = "";
+
+  conn.roundOver = false;
+  conn.finalRankings = [];
 }

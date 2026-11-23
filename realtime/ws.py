@@ -59,30 +59,48 @@ async def pick_deck(name: str, deck_id):
     await send_question()
 
 
+
 async def end_round():
-    """The last question is over: announce the winner, or the tie."""
+    """The last question is over: announce the final rankings."""
+
+    rankings = [
+        {
+            "name": name,
+            "score": manager.scores.get(name, 0),
+        }
+        for name in manager.player_names()
+    ]
+
+    random.shuffle(rankings)
+    rankings.sort(key=lambda player: player["score"], reverse=True)
+
     if not manager.scores:
         await manager.say(
             "That's the last question, and nobody scored. Pick a deck to play again."
         )
-        return
-
-    best = max(manager.scores.values())
-
-    winners = [
-        name
-        for name, score in manager.scores.items()
-        if score == best
-    ]
-
-    if len(winners) == 1:
-        result = f"{winners[0]} wins!"
     else:
-        result = "It's a tie between " + " and ".join(winners) + "!"
+        best = max(manager.scores.values())
 
-    await manager.say(
-        f"That's the last question. {result} Pick a deck to play again."
-    )
+        winners = [
+            name
+            for name, score in manager.scores.items()
+            if score == best
+        ]
+
+        if len(winners) == 1:
+            result = f"{winners[0]} wins!"
+        else:
+            result = "It's a tie between " + " and ".join(winners) + "!"
+
+        await manager.say(
+            f"That's the last question. {result} Pick a deck to play again."
+        )
+
+    await manager.broadcast_json({
+        "type": "round_over",
+        "rankings": rankings,
+    })
+
 
 
 async def check_answer(ws: WebSocket, name: str, guess: str):
