@@ -341,7 +341,14 @@ def update_user_page(
         form = UserForm(**values)
     except ValidationError as exc:
         return templates.TemplateResponse(
-            request=request,
+@router.get("/decks")
+def decks_page(request: Request):
+    """The deck list. The page arrives empty; app.js fills it from GET /api/decks."""
+    return templates.TemplateResponse(
+        request=request,
+        name="decks/browse.html",
+        context={"active": "decks"},
+    )            request=request,
             name="users/form.html",
             context={
                 "heading": "Edit your account",
@@ -427,6 +434,16 @@ def delete_user_page(
 
 
 # Decks
+
+@router.get("/decks")
+def decks_page(request: Request):
+    """The deck list. The page arrives empty; app.js fills it from GET /api/decks."""
+    return templates.TemplateResponse(
+        request=request,
+        name="decks/browse.html",
+        context={"active": "decks"},
+    )
+
 
 @router.get("/decks")
 def list_decks_page(

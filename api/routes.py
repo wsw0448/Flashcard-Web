@@ -1,12 +1,15 @@
+import math
+
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlmodel import Session, select, or_
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from sqlmodel import Session, func, or_, select
 
 from models import (
     User, Deck, Card,
     UserPublic, DeckCreate, DeckUpdate, DeckRead, CardForm,
 )
+
 from database import get_session
 from auth import (
     get_api_user,
@@ -51,6 +54,51 @@ def list_decks(
         )
 
     return session.exec(query).all()
+
+
+PAGE_SIZE = 6
+
+@router.get("/decks", response_model=DeckPage)
+def list_decks(
+    request: Request,
+    response: Response,
+    page: int = Query(1, ge=1),
+    user: Optional[User] = Depends(get_api_user),
+    session: Session = Depends(get_session),
+):
+    """One page of the decks you may see: public ones, plus your own when you're logged in."""
+    if user is None:
+        visible = Deck.is_public == True
+    else:
+        visible = or_(Deck.is_public == True, Deck.user_id == user.id)
+
+    total = session.exec(select(func.count()).select_from(Deck).where(visible)).one()
+    pages = max(1, math.ceil(total / PAGE_SIZE))
+    page = min(page, pages)  # page 99 of 8 becomes page 8
+
+    decks = session.exec(
+        select(Deck)
+        .where(visible)
+        .order_by(Deck.title, Deck.id)
+        .offset((page - 1) * PAGE_SIZE)
+        .limit(PAGE_SIZE)
+    ).all()
+
+    body = {
+        "items": [deck.model_dump() for deck in decks],
+        "page": page,
+        "size": PAGE_SIZE,
+        "pages": pages,
+        "total": total,
+    }
+
+    etag = make_etag(body)
+    headers = {"ETag": etag, "Cache-Control": "private, no-cache"}
+    if etag_matches(request, etag):
+        return Response(status_code=304, headers=headers)
+
+    response.headers.update(headers)
+    return body
 
 
 @router.get("/decks/{deck_id}", response_model=DeckRead)

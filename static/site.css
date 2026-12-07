@@ -654,3 +654,46 @@ form.delete-card {
     transform: none;
   }
 }
+
+
+/* ====================================
+   PAGER: page links under the deck list
+   ==================================== */
+.pager-info {
+  margin: var(--space-5) 0 var(--space-2);
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap; /* phone: the links can use two lines */
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.pager a {
+  justify-content: center;
+  min-width: var(--tap); /* a square touch target, even for "1" */
+  padding: 0 var(--space-3);
+  color: var(--color-accent);
+  text-decoration: none;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.pager a[aria-current="page"] {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.deck-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: auto; /* the buttons sit at the bottom of every card */
+}

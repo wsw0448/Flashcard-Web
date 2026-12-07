@@ -198,3 +198,13 @@ class DeckRead(BaseModel):
     description: Optional[str] = None
     is_public: bool
     user_id: int
+
+
+class DeckPage(BaseModel):
+    """One page of the deck list, plus what a client needs to draw a pager."""
+
+    items: list[DeckRead]  # the decks on this page
+    page: int              # which page this is, counting from 1
+    size: int              # how many decks fit on a page
+    pages: int             # how many pages there are in all
+    total: int             # how many decks there are in all

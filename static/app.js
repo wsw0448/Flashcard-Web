@@ -382,3 +382,180 @@ if (studyPage) {
 
   loadStudy();
 }
+
+
+// ====================================
+// DECKS PAGE: one page at a time, from the API
+// ====================================
+const deckBrowser = document.querySelector("#deck-browser");
+
+if (deckBrowser) {
+  const deckStatus = document.querySelector("#deck-status");
+  const deckList = document.querySelector("#deck-list");
+  const pagerInfo = document.querySelector("#pager-info");
+  const pager = document.querySelector("#pager");
+  const myId = Number(deckBrowser.dataset.userId); // 0 when logged out
+
+  // ---------- STATE: one page of decks, and where it sits in the whole list ----------
+  const decks = createStore({
+    status: "loading", // "loading", "error", "empty" or "ready"
+    error: "",
+    items: [],         // the decks on this page
+    page: 1,
+    size: 0,
+    pages: 1,
+    total: 0,
+  });
+
+  // ---------- RENDER ----------
+  function renderStatus(state) {
+    if (state.status === "loading") {
+      deckStatus.textContent = "Loading decks…";
+    } else if (state.status === "empty") {
+      deckStatus.textContent = "No decks yet.";
+    } else if (state.status === "error") {
+      deckStatus.textContent = `Couldn't load the decks: ${state.error}`;
+    } else {
+      deckStatus.textContent = "";
+    }
+  }
+
+  function renderDecks(state) {
+    const cards = state.items.map((deck) => {
+      const link = document.createElement("a");
+      link.href = `/decks/${deck.id}`;
+      link.textContent = deck.title; // text, never HTML
+
+      const visibility = document.createElement("small");
+      visibility.textContent = deck.is_public ? "Public" : "Private";
+
+      const item = document.createElement("li");
+      item.append(link, visibility);
+
+      if (deck.description) {
+        const description = document.createElement("p");
+        description.textContent = deck.description;
+        item.append(description);
+      }
+      if (deck.user_id === myId) {
+        item.append(ownerActions(deck));
+      }
+      return item;
+    });
+    deckList.replaceChildren(...cards);
+  }
+
+  /** Edit and Delete, for a deck you own. */
+  function ownerActions(deck) {
+    const edit = document.createElement("a");
+    edit.href = `/decks/${deck.id}/edit`;
+    edit.className = "button-link";
+    edit.textContent = "Edit";
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Delete";
+    remove.addEventListener("click", () => deleteDeck(deck, remove));
+
+    const actions = document.createElement("div");
+    actions.className = "deck-actions";
+    actions.append(edit, remove);
+    return actions;
+  }
+
+  async function deleteDeck(deck, button) {
+    if (!confirm(`Delete "${deck.title}"? This can't be undone.`)) {
+      return; // they clicked Cancel
+    }
+    button.disabled = true; // no second click while we wait
+    try {
+      const response = await fetch(`/api/decks/${deck.id}`, { method: "DELETE" });
+      if (!response.ok) {
+        throw new Error(await problem(response));
+      }
+      loadPage(decks.get().page); // the same page again, one deck shorter
+    } catch (error) {
+      deckStatus.textContent = `Couldn't delete that deck: ${error.message}`;
+      button.disabled = false;
+    }
+  }
+
+  function pageLink(page, text, isCurrent = false) {
+    const link = document.createElement("a");
+    link.href = `/decks?page=${page}`;
+    link.textContent = text;
+    link.dataset.page = page;
+    if (isCurrent) {
+      link.setAttribute("aria-current", "page");
+    }
+    return link;
+  }
+
+  function renderPager(state) {
+    if (state.items.length === 0) {
+      pagerInfo.textContent = "";
+    } else {
+      const first = (state.page - 1) * state.size + 1;
+      const last = first + state.items.length - 1;
+      pagerInfo.textContent = `Showing ${first}–${last} of ${state.total} decks`;
+    }
+
+    const links = [];
+    if (state.pages > 1) {
+      if (state.page > 1) {
+        links.push(pageLink(state.page - 1, "‹ Prev"));
+      }
+      for (let p = 1; p <= state.pages; p += 1) {
+        links.push(pageLink(p, String(p), p === state.page));
+      }
+      if (state.page < state.pages) {
+        links.push(pageLink(state.page + 1, "Next ›"));
+      }
+    }
+    pager.replaceChildren(...links);
+  }
+
+  decks.subscribe(renderStatus);
+  decks.subscribe(renderDecks);
+  decks.subscribe(renderPager);
+
+  // ---------- LOAD: ask the API for one page ----------
+  /** The page number in the address bar: /decks?page=3 gives 3, anything odd gives 1. */
+  function pageFromUrl() {
+    const page = Number(new URLSearchParams(location.search).get("page"));
+    return Number.isInteger(page) && page >= 1 ? page : 1;
+  }
+
+  async function loadPage(page) {
+    decks.set({ status: "loading" });
+    try {
+      const response = await fetch(`/api/decks?page=${page}`);
+      if (!response.ok) {
+        throw new Error(await problem(response));
+      }
+      const data = await response.json();
+      if (data.page !== page) {
+        history.replaceState(null, "", `/decks?page=${data.page}`); // ?page=99 → ?page=6
+      }
+      decks.set({ ...data, status: data.total === 0 ? "empty" : "ready" });
+    } catch (error) {
+      decks.set({ status: "error", error: error.message });
+    }
+  }
+
+  // ---------- EVENTS: a pager click asks for JSON, not a whole new page ----------
+  pager.addEventListener("click", (event) => {
+    const link = event.target.closest("a");
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return; // Ctrl/Cmd/Shift-click: let the browser open a new tab as usual
+    }
+    event.preventDefault();
+    const page = Number(link.dataset.page);
+    history.pushState(null, "", `/decks?page=${page}`);
+    loadPage(page);
+  });
+
+  window.addEventListener("popstate", () => loadPage(pageFromUrl())); // Back and Forward
+
+  loadPage(pageFromUrl());
+}
