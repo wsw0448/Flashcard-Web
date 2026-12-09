@@ -12,10 +12,12 @@ from database import get_session
 from models import (User, UserForm, RegisterForm, UserSession, Deck, DeckForm, DeckTagLink, Tag, Card, CardForm,)
 from auth import (COOKIE_SECURE, SESSION_COOKIE, SESSION_LENGTH, get_current_user, require_user, get_visible_deck, get_owned_deck, same_origin,)
 
+from caching import static_url
+
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
 templates = Jinja2Templates(directory="templates")
-password_hash = PasswordHash.recommended()
+templates.env.globals["static_url"] = static_url
 
 
 # Helpers
@@ -341,14 +343,7 @@ def update_user_page(
         form = UserForm(**values)
     except ValidationError as exc:
         return templates.TemplateResponse(
-@router.get("/decks")
-def decks_page(request: Request):
-    """The deck list. The page arrives empty; app.js fills it from GET /api/decks."""
-    return templates.TemplateResponse(
-        request=request,
-        name="decks/browse.html",
-        context={"active": "decks"},
-    )            request=request,
+            request=request,
             name="users/form.html",
             context={
                 "heading": "Edit your account",
@@ -392,7 +387,6 @@ def decks_page(request: Request):
         status_code=status.HTTP_303_SEE_OTHER,
     )
 
-
 @router.post(
     "/users/{user_id}/delete",
     dependencies=[Depends(verify_form_origin)],
@@ -434,7 +428,6 @@ def delete_user_page(
 
 
 # Decks
-
 @router.get("/decks")
 def decks_page(request: Request):
     """The deck list. The page arrives empty; app.js fills it from GET /api/decks."""
@@ -443,33 +436,6 @@ def decks_page(request: Request):
         name="decks/browse.html",
         context={"active": "decks"},
     )
-
-
-@router.get("/decks")
-def list_decks_page(
-    request: Request,
-    user: User | None = Depends(get_current_user),
-    session: Session = Depends(get_session),
-):
-    if user is None:
-        query = select(Deck).where(Deck.is_public == True)
-    else:
-        query = select(Deck).where(
-            (Deck.is_public == True) | (Deck.user_id == user.id)
-        )
-
-    decks = session.exec(query).all()
-
-    return templates.TemplateResponse(
-        request=request,
-        name="decks/list.html",
-        context={
-            "decks": decks,
-            "current_user": user,
-            "active": "decks",
-        },
-    )
-
 
 @router.get("/decks/new")
 def new_deck_form(

@@ -1,13 +1,20 @@
-import math
 
+import math
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlmodel import Session, func, or_, select
 
 from models import (
-    User, Deck, Card,
-    UserPublic, DeckCreate, DeckUpdate, DeckRead, CardForm,
+    User,
+    Deck,
+    Card,
+    UserPublic,
+    DeckCreate,
+    DeckUpdate,
+    DeckRead,
+    DeckPage,
+    CardForm,
 )
 
 from database import get_session
@@ -18,6 +25,9 @@ from auth import (
     get_owned_deck,
     verify_api_csrf,
 )
+
+from caching import make_etag, etag_matches
+
 
 router = APIRouter(dependencies=[Depends(verify_api_csrf)])
 
@@ -32,31 +42,17 @@ def get_users(session: Session = Depends(get_session)):
 @router.get("/users/{user_id}", response_model=UserPublic)
 def get_user(user_id: int, session: Session = Depends(get_session)):
     user = session.get(User, user_id)
+
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
+
     return user
 
 
 # DECKS
 
-@router.get("/decks", response_model=list[DeckRead])
-def list_decks(
-    user: Optional[User] = Depends(get_api_user),
-    session: Session = Depends(get_session),
-):
-    query = select(Deck)
-
-    if user is None:
-        query = query.where(Deck.is_public == True)
-    else:
-        query = query.where(
-            or_(Deck.is_public == True, Deck.user_id == user.id)
-        )
-
-    return session.exec(query).all()
-
-
 PAGE_SIZE = 6
+
 
 @router.get("/decks", response_model=DeckPage)
 def list_decks(
@@ -66,15 +62,24 @@ def list_decks(
     user: Optional[User] = Depends(get_api_user),
     session: Session = Depends(get_session),
 ):
-    """One page of the decks you may see: public ones, plus your own when you're logged in."""
+    """Return one page of visible decks with ETag caching."""
+
     if user is None:
         visible = Deck.is_public == True
     else:
-        visible = or_(Deck.is_public == True, Deck.user_id == user.id)
+        visible = or_(
+            Deck.is_public == True,
+            Deck.user_id == user.id,
+        )
 
-    total = session.exec(select(func.count()).select_from(Deck).where(visible)).one()
+    total = session.exec(
+        select(func.count())
+        .select_from(Deck)
+        .where(visible)
+    ).one()
+
     pages = max(1, math.ceil(total / PAGE_SIZE))
-    page = min(page, pages)  # page 99 of 8 becomes page 8
+    page = min(page, pages)
 
     decks = session.exec(
         select(Deck)
@@ -93,11 +98,17 @@ def list_decks(
     }
 
     etag = make_etag(body)
-    headers = {"ETag": etag, "Cache-Control": "private, no-cache"}
+
+    headers = {
+        "ETag": etag,
+        "Cache-Control": "private, no-cache",
+    }
+
     if etag_matches(request, etag):
         return Response(status_code=304, headers=headers)
 
     response.headers.update(headers)
+
     return body
 
 
@@ -110,80 +121,44 @@ def read_deck(
     return get_visible_deck(deck_id, user, session)
 
 
-@router.get("/decks/{deck_id}/cards")
-def list_deck_cards(
-    deck_id: int,
-    user: Optional[User] = Depends(get_api_user),
-    session: Session = Depends(get_session),
-):
-    get_visible_deck(deck_id, user, session)
-
-    return session.exec(
-        select(Card)
-        .where(Card.deck_id == deck_id)
-        .order_by(Card.id)
-    ).all()
-
-
-@router.post("/decks", response_model=DeckRead, status_code=201)
+@router.post("/decks", response_model=DeckRead)
 def create_deck(
-    deck_in: DeckCreate,
+    deck: DeckCreate,
     user: User = Depends(require_api_user),
     session: Session = Depends(get_session),
 ):
-    deck = Deck(
-        title=deck_in.title.strip(),
-        description=deck_in.description,
-        is_public=deck_in.is_public,
+    new_deck = Deck(
+        **deck.model_dump(),
         user_id=user.id,
     )
 
-    if not deck.title:
-        raise HTTPException(status_code=422, detail="Title is required")
-
-    session.add(deck)
+    session.add(new_deck)
     session.commit()
-    session.refresh(deck)
-    return deck
+    session.refresh(new_deck)
+
+    return new_deck
 
 
-@router.patch("/decks/{deck_id}", response_model=DeckRead)
+@router.put("/decks/{deck_id}", response_model=DeckRead)
 def update_deck(
     deck_id: int,
-    deck_in: DeckUpdate,
+    deck_update: DeckUpdate,
     user: User = Depends(require_api_user),
     session: Session = Depends(get_session),
 ):
     deck = get_owned_deck(deck_id, user, session)
 
-
-    for field, value in deck_in.model_dump(exclude_unset=True).items():
-        if field == "description":
-            setattr(deck, field, value)
-            continue
-
-        if value is None:
-            continue
-
-        if field == "title":
-            value = value.strip()
-
-            if not value:
-                raise HTTPException(
-                    status_code=422,
-                    detail="Title is required",
-                )
-
-        setattr(deck, field, value)
-
+    for key, value in deck_update.model_dump(exclude_unset=True).items():
+        setattr(deck, key, value)
 
     session.add(deck)
     session.commit()
     session.refresh(deck)
+
     return deck
 
 
-@router.delete("/decks/{deck_id}", status_code=204)
+@router.delete("/decks/{deck_id}")
 def delete_deck(
     deck_id: int,
     user: User = Depends(require_api_user),
@@ -191,67 +166,103 @@ def delete_deck(
 ):
     deck = get_owned_deck(deck_id, user, session)
 
-    cards = session.exec(
-        select(Card).where(Card.deck_id == deck.id)
-    ).all()
-
-    for card in cards:
-        session.delete(card)
-
     session.delete(deck)
     session.commit()
-    return Response(status_code=204)
+
+    return {"ok": True}
 
 
 # CARDS
 
-@router.get("/cards/{card_id}")
-def get_card(
-    card_id: int,
+@router.get("/decks/{deck_id}/cards")
+def list_deck_cards(
+    deck_id: int,
+    request: Request,
+    response: Response,
     user: Optional[User] = Depends(get_api_user),
     session: Session = Depends(get_session),
 ):
-    card = session.get(Card, card_id)
-    if card is None:
-        raise HTTPException(status_code=404, detail="Card not found")
+    """Return visible deck cards with ETag caching."""
 
-    get_visible_deck(card.deck_id, user, session)
-    return card
+    # Check permission before calculating or returning the ETag.
+    get_visible_deck(deck_id, user, session)
+
+    cards = session.exec(
+        select(Card)
+        .where(Card.deck_id == deck_id)
+        .order_by(Card.id)
+    ).all()
+
+    body = [card.model_dump() for card in cards]
+
+    etag = make_etag(body)
+
+    headers = {
+        "ETag": etag,
+        "Cache-Control": "private, no-cache",
+    }
+
+    if etag_matches(request, etag):
+        return Response(status_code=304, headers=headers)
+
+    response.headers.update(headers)
+
+    return cards
 
 
-@router.post("/decks/{deck_id}/cards", status_code=201)
+@router.post("/decks/{deck_id}/cards")
 def create_card(
     deck_id: int,
-    card_in: CardForm,
+    card: CardForm,
     user: User = Depends(require_api_user),
     session: Session = Depends(get_session),
 ):
     get_owned_deck(deck_id, user, session)
 
-    card = Card(
-        front=card_in.front.strip(),
-        back=card_in.back.strip(),
+    new_card = Card(
+        **card.model_dump(),
         deck_id=deck_id,
     )
 
-    if not card.front or not card.back:
-        raise HTTPException(
-            status_code=422, detail="Front and back are required"
-        )
+    session.add(new_card)
+    session.commit()
+    session.refresh(new_card)
+
+    return new_card
+
+
+@router.put("/cards/{card_id}")
+def update_card(
+    card_id: int,
+    card_update: CardForm,
+    user: User = Depends(require_api_user),
+    session: Session = Depends(get_session),
+):
+    card = session.get(Card, card_id)
+
+    if card is None:
+        raise HTTPException(status_code=404, detail="Card not found")
+
+    get_owned_deck(card.deck_id, user, session)
+
+    for key, value in card_update.model_dump(exclude_unset=True).items():
+        setattr(card, key, value)
 
     session.add(card)
     session.commit()
     session.refresh(card)
+
     return card
 
 
-@router.delete("/cards/{card_id}", status_code=204)
+@router.delete("/cards/{card_id}")
 def delete_card(
     card_id: int,
     user: User = Depends(require_api_user),
     session: Session = Depends(get_session),
 ):
     card = session.get(Card, card_id)
+
     if card is None:
         raise HTTPException(status_code=404, detail="Card not found")
 
@@ -259,4 +270,5 @@ def delete_card(
 
     session.delete(card)
     session.commit()
-    return Response(status_code=204)
+
+    return {"ok": True}
