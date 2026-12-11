@@ -11,6 +11,7 @@ from sqlmodel import Session, select
 from database import get_session
 from models import (User, UserForm, RegisterForm, UserSession, Deck, DeckForm, DeckTagLink, Tag, Card, CardForm,)
 from auth import (COOKIE_SECURE, SESSION_COOKIE, SESSION_LENGTH, get_current_user, require_user, get_visible_deck, get_owned_deck, same_origin,)
+from images import MAX_IMAGE_BYTES, MAX_ALT_LENGTH, image_type
 
 from caching import static_url
 
@@ -536,6 +537,45 @@ def deck_detail_page(
             "active": "decks",
         },
     )
+
+
+# ====================================
+# CARD PICTURES
+# ====================================
+def image_page(
+    request: Request,
+    card: Card,
+    session: Session,
+    error: str = "",
+    alt: Optional[str] = None,
+    status_code: int = 200,
+):
+    """The page where a card's owner adds, replaces or removes its picture."""
+    picture = card.image
+    image_alt = picture.alt if picture else None  # None when there's no picture
+    return templates.TemplateResponse(
+        request=request,
+        name="cards/image.html",
+        context={
+            "card": {"id": card.id, "front": card.front, "deck_id": card.deck_id},
+            "image_alt": image_alt,
+            "alt": image_alt if alt is None else alt,
+            "error": error,
+            "active": "decks",
+        },
+        status_code=status_code,
+    )
+
+
+@router.get("/cards/{card_id}/image/edit")
+def edit_card_image_form(
+    card_id: int,
+    request: Request,
+    user: User = Depends(require_user),
+    session: Session = Depends(get_session),
+):
+    card = get_owned_card(card_id, user, session)
+    return image_page(request, card, session)
 
 
 # Study

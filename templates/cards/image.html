@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Picture · Flashcards{% endblock %}
+{% block content %}
+  <section>
+    <h2>Picture for “{{ card.front }}”</h2>
+
+    <!-- Step 7: the current picture and a Remove button -->
+
+    <form method="post" action="/cards/{{ card.id }}/image/edit" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />
+
+      {% if error %}
+        <p class="error" role="alert">{{ error }}</p>
+      {% endif %}
+
+      <p>
+        <label for="image">Picture</label>
+        <input type="file" id="image" name="image" required
+               accept="image/png, image/jpeg, image/gif, image/webp" />
+      </p>
+
+      <p>
+        <label for="alt">Description</label>
+        <input type="text" id="alt" name="alt" required maxlength="200"
+               value="{{ alt or '' }}" aria-describedby="alt-help" />
+        <small id="alt-help">What the picture shows, for anyone who can't see it.</small>
+      </p>
+
+      <p>
+        <button type="submit">{{ "Replace picture" if image_alt else "Upload picture" }}</button>
+        <a href="/decks/{{ card.deck_id }}">Cancel</a>
+      </p>
+    </form>
+  </section>
+{% endblock %}
