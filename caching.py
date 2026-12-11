@@ -4,8 +4,7 @@ import json
 from fastapi import Request
 from pathlib import Path
 
-STATIC_DIR = Path("static")
-
+STATIC_DIR = Path(__file__).parent / "static"
 
 def make_etag(data) -> str:
     """A short fingerprint of `data`. The same data always gives the same ETag."""
@@ -29,3 +28,8 @@ def static_version(name: str) -> str:
 def static_url(name: str) -> str:
     """The URL for a file in static/, with its version on the end."""
     return f"/static/{name}?v={static_version(name)}"
+
+
+def bytes_etag(data: bytes) -> str:
+    """A short fingerprint of raw bytes, such as an uploaded picture."""
+    return f'"{hashlib.sha256(data).hexdigest()[:16]}"'

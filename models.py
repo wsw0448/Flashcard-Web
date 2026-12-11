@@ -181,6 +181,16 @@ class CardForm(BaseModel):
         return value
 
 
+class CardRead(BaseModel):
+    id: int
+    deck_id: int
+    front: str
+    back: str
+    difficulty: int
+    image_url: Optional[str] = None  # None when the card has no picture
+    image_alt: Optional[str] = None
+
+
 class UserPublic(BaseModel):
     """What the API may show about any user."""
 

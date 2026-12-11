@@ -1,7 +1,10 @@
-from datetime import datetime
 import secrets
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
+from datetime import datetime
+from pathlib import Path
+
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pwdlib import PasswordHash
@@ -9,15 +12,18 @@ from pydantic import ValidationError
 from sqlmodel import Session, select
 
 from database import get_session
-from models import (User, UserForm, RegisterForm, UserSession, Deck, DeckForm, DeckTagLink, Tag, Card, CardForm,)
+from models import (User, UserForm, RegisterForm, UserSession, Deck, DeckForm, DeckTagLink, Tag, Card, CardForm, CardImage,)
 from auth import (COOKIE_SECURE, SESSION_COOKIE, SESSION_LENGTH, get_current_user, require_user, get_visible_deck, get_owned_deck, same_origin,)
-from images import MAX_IMAGE_BYTES, MAX_ALT_LENGTH, image_type
+from images import MAX_IMAGE_BYTES, MAX_ALT_LENGTH, image_type, image_alts
+from typing import Optional
 
-from caching import static_url
+from caching import static_url, bytes_etag, etag_matches
+
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
+password_hash = PasswordHash.recommended()
 
-templates = Jinja2Templates(directory="templates")
+templates = Jinja2Templates(directory=Path(__file__).parent.parent / "templates")
 templates.env.globals["static_url"] = static_url
 
 
@@ -515,9 +521,8 @@ def deck_detail_page(
     deck = get_visible_deck(deck_id, user, session)
     owner = session.get(User, deck.user_id)
 
-    cards = session.exec(
-        select(Card).where(Card.deck_id == deck_id)
-    ).all()
+    cards = session.exec(select(Card).where(Card.deck_id == deck_id)).all()
+    alts = image_alts([card.id for card in cards], session)
 
     is_owner = user is not None and user.id == deck.user_id
 
@@ -533,6 +538,7 @@ def deck_detail_page(
                 "tags": ", ".join(tag.name for tag in deck.tags),
             },
             "cards": cards,
+	    "cards": [{"id": card.id, "front": card.front, "back": card.back, "image_alt": alts.get(card.id),} for card in cards],
             "is_owner": is_owner,
             "active": "decks",
         },
@@ -576,6 +582,115 @@ def edit_card_image_form(
 ):
     card = get_owned_card(card_id, user, session)
     return image_page(request, card, session)
+
+
+
+@router.post("/cards/{card_id}/image/edit")
+def upload_card_image(
+    card_id: int,
+    request: Request,
+    image: Optional[UploadFile] = File(None),
+    alt: str = Form(""),
+    user: User = Depends(require_user),
+    session: Session = Depends(get_session),
+):
+    card = get_owned_card(card_id, user, session)
+
+    # Read the uploaded file
+    data = image.file.read(MAX_IMAGE_BYTES + 1) if image else b""
+    kind = image_type(data)
+    alt = alt.strip()
+
+    # Step 4: check the picture
+    error = ""
+
+    if not data:
+        error = "Choose a picture to upload."
+    elif len(data) > MAX_IMAGE_BYTES:
+        error = "That picture is too big. The limit is 2 MB."
+    elif kind is None:
+        error = "That file isn't a PNG, JPEG, GIF or WebP picture."
+    elif not alt or len(alt) > MAX_ALT_LENGTH:
+        error = f"Describe the picture in 1 to {MAX_ALT_LENGTH} characters."
+
+    if error:
+        return image_page(
+            request,
+            card,
+            session,
+            error=error,
+            alt=alt,
+            status_code=400,
+        )
+
+
+    picture = card.image or CardImage(card_id=card.id)
+    picture.data = data
+    picture.content_type = kind
+    picture.alt = alt
+
+    session.add(picture)
+    session.commit()
+
+    return RedirectResponse(
+        url=f"/decks/{card.deck_id}",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@router.get("/cards/{card_id}/image")
+def card_image(
+    card_id: int,
+    request: Request,
+    user: Optional[User] = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    card = session.get(Card, card_id)
+    if card is None:
+        raise HTTPException(status_code=404, detail="Card not found")
+
+    # 404 unless the visitor may see the deck
+    get_visible_deck(card.deck_id, user, session)
+
+    picture = card.image
+    if picture is None:
+        raise HTTPException(status_code=404, detail="This card has no picture")
+
+    etag = bytes_etag(picture.data)
+
+    headers = {
+        "ETag": etag,
+        "Cache-Control": "private, no-cache",
+        "X-Content-Type-Options": "nosniff",
+    }
+
+    if etag_matches(request, etag):
+        return Response(status_code=304, headers=headers)
+
+    return Response(
+        content=picture.data,
+        media_type=picture.content_type,
+        headers=headers,
+    )
+
+
+@router.post("/cards/{card_id}/image/delete")
+def delete_card_image(
+    card_id: int,
+    user: User = Depends(require_user),
+    session: Session = Depends(get_session),
+):
+    card = get_owned_card(card_id, user, session)
+    deck_id = card.deck_id
+
+    if card.image is not None:
+        session.delete(card.image)
+        session.commit()
+
+    return RedirectResponse(
+        url=f"/decks/{deck_id}",
+        status_code=status.HTTP_303_SEE_OTHER
+    )
 
 
 # Study

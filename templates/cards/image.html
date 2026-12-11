@@ -4,7 +4,13 @@
   <section>
     <h2>Picture for “{{ card.front }}”</h2>
 
-    <!-- Step 7: the current picture and a Remove button -->
+    {% if image_alt %}
+        <img src="/cards/{{ card.id }}/image" alt="{{ image_alt }}" class="card-image" />
+        <form method="post" action="/cards/{{ card.id }}/image/delete">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />
+          <button type="submit" class="remove-picture">Remove picture</button>
+        </form>
+      {% endif %}
 
     <form method="post" action="/cards/{{ card.id }}/image/edit" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}" />

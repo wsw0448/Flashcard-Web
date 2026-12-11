@@ -1,0 +1,8 @@
+# tests/test_units.py
+# Unit tests: one function at a time. No server, no database.
+
+from web.routes import like_pattern
+
+
+def test_like_pattern_wraps_the_term_in_wildcards():
+    assert like_pattern("python") == "%python%"

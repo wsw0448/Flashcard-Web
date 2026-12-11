@@ -697,3 +697,34 @@ form.delete-card {
   gap: var(--space-2);
   margin-top: auto; /* the buttons sit at the bottom of every card */
 }
+
+
+/* ====================================
+   CARD PICTURES
+   ==================================== */
+.card-image {
+  display: block;
+  width: 100%;
+  max-width: 12rem;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  margin-bottom: var(--space-2);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.remove-picture {
+  --button-bg: transparent;
+  --button-bg-hover: var(--color-accent-soft);
+  --button-text: var(--color-error);
+  border-color: var(--color-error);
+}
+
+
+.study-image {
+  width: 100%;
+  max-height: 10rem;  /* 160px */
+  object-fit: contain;
+  border-radius: var(--radius-lg);
+}

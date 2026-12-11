@@ -7,7 +7,7 @@ from api.routes import router as api_router
 from web.routes import router as web_router
 
 from realtime.ws import router as websockets_router
-from caching import static_version
+from caching import STATIC_DIR, static_version
 
 
 @asynccontextmanager
@@ -39,7 +39,7 @@ async def cache_headers(request: Request, call_next):
     return response
 
 
-app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 app.include_router(api_router, prefix="/api")
 app.include_router(web_router)

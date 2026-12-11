@@ -89,6 +89,7 @@ if (studyPage) {
     area: document.querySelector("#study-area"),
     position: document.querySelector("#study-position"),
     card: document.querySelector("#study-card"),
+    image: document.querySelector("#study-image"),
     prev: document.querySelector("#study-prev"),
     next: document.querySelector("#study-next"),
     shuffle: document.querySelector("#study-shuffle"),
@@ -156,6 +157,15 @@ if (studyPage) {
       : card.front;
 
     el.card.dataset.side = state.showingBack ? "back" : "front";
+
+    const showPicture = card.image_url !== null && !state.showingBack;
+
+    el.image.hidden = !showPicture;
+
+    if (showPicture) {
+      el.image.src = card.image_url;
+      el.image.alt = card.image_alt;
+    }
 
     el.position.textContent =
       `Card ${state.current + 1} of ${state.cards.length}`;

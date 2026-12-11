@@ -9,3 +9,9 @@ wheels/
 # Virtual environments
 .venv
 flashcards.db
+
+e2e.db
+test-results/
+
+.coverage
+htmlcov/

@@ -22,3 +22,19 @@ flashcard = "flashcard:main"
 [build-system]
 requires = ["uv_build>=0.12.9,<0.13.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.1",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "pytest-playwright>=0.10.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+
+[tool.coverage.run]
+omit = ["tests/*", "e2e/*", "migrations/*", "verify_hardening.py"]

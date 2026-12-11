@@ -32,11 +32,24 @@
   <tbody>
     {% for card in cards %}
     <tr data-card-id="{{ card.id }}">
-      <td>{{ card.front }}</td>
+      <tr data-card-id="{{ card.id }}">
+  <td>
+    {% if card.image_alt %}
+      <img
+        src="/cards/{{ card.id }}/image"
+        alt="{{ card.image_alt }}"
+        class="card-image"
+        loading="lazy"
+      />
+    {% endif %}
+    <pre class="card-text">{{ card.front }}</pre>
+  </td>
+  <td>{{ card.back }}</td>      
       <td>{{ card.back }}</td>
       <td>
   	{% if is_owner %}
     	<a href="/cards/{{ card.id }}/edit" class="button-link">Edit</a>
+	<a href="/cards/{{ card.id }}/image/edit" class="button-link">Picture</a>
     	<form class="delete-card" data-card-id="{{ card.id }}">
       	<button type="submit">Delete</button>
     	</form>

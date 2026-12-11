@@ -1,4 +1,3 @@
-
 import math
 from typing import Optional
 
@@ -27,6 +26,7 @@ from auth import (
 )
 
 from caching import make_etag, etag_matches
+from images import image_alts
 
 
 router = APIRouter(dependencies=[Depends(verify_api_csrf)])
@@ -193,9 +193,18 @@ def list_deck_cards(
         .order_by(Card.id)
     ).all()
 
-    body = [card.model_dump() for card in cards]
+    alts = image_alts([card.id for card in cards], session)
 
-    etag = make_etag(body)
+    rows = [
+        {
+            **card.model_dump(),
+            "image_url": f"/cards/{card.id}/image" if card.id in alts else None,
+            "image_alt": alts.get(card.id),
+        }
+        for card in cards
+    ]
+
+    etag = make_etag(rows)
 
     headers = {
         "ETag": etag,
@@ -207,7 +216,7 @@ def list_deck_cards(
 
     response.headers.update(headers)
 
-    return cards
+    return rows
 
 
 @router.post("/decks/{deck_id}/cards")
