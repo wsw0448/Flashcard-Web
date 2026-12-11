@@ -115,6 +115,7 @@ class Card(SQLModel, table=True):
     front: str
     back: str
     deck_id: int = Field(foreign_key="deck.id")
+    image: Optional["CardImage"] = Relationship(cascade_delete=True)
 
     created_at: Optional[datetime] = Field(
         default=None,
@@ -131,6 +132,15 @@ class Card(SQLModel, table=True):
         },
     )
 
+
+class CardImage(SQLModel, table=True):
+    """One picture for one card. Its own table, so loading cards never loads pictures."""
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    card_id: int = Field(foreign_key="card.id", unique=True, ondelete="CASCADE")
+    content_type: str
+    alt: str
+    data: bytes
 
 
 class UserSession(SQLModel, table=True):
