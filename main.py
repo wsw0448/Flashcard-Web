@@ -26,6 +26,8 @@ TRIVIA_DIR = Path(__file__).parent / "trivia" / "dist"
 async def trivia_page():
     return FileResponse(TRIVIA_DIR / "index.html")
 
+app.mount("/trivia", StaticFiles(directory=TRIVIA_DIR, html=True), name="trivia",)
+
 @app.middleware("http")
 async def cache_headers(request: Request, call_next):
     """Tell the browser how long it may keep each file."""
