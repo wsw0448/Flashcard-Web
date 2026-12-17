@@ -34,6 +34,21 @@ def verify_form_origin(request: Request):
     if request.method in ("GET", "HEAD", "OPTIONS"):
         return
 
+    origin = request.headers.get("origin")
+    referer = request.headers.get("referer")
+
+    print("[CSRF DEBUG]", {
+        "origin": origin,
+        "referer": referer,
+        "request_url": str(request.url),
+        "scheme": request.url.scheme,
+        "netloc": request.url.netloc,
+        "host": request.headers.get("host"),
+        "x_forwarded_proto": request.headers.get("x-forwarded-proto"),
+        "x_forwarded_host": request.headers.get("x-forwarded-host"),
+        "sec_fetch_site": request.headers.get("sec-fetch-site"),
+    })
+
     if not same_origin(request):
         raise HTTPException(
             status_code=403,

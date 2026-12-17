@@ -9,6 +9,8 @@ from web.routes import router as web_router
 from realtime.ws import router as websockets_router
 from caching import STATIC_DIR, static_version
 
+from fastapi.responses import FileResponse
+from pathlib import Path
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -17,6 +19,12 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 
+TRIVIA_DIR = Path(__file__).parent / "trivia" / "dist"
+
+@app.get("/trivia")
+@app.get("/trivia/")
+async def trivia_page():
+    return FileResponse(TRIVIA_DIR / "index.html")
 
 @app.middleware("http")
 async def cache_headers(request: Request, call_next):
